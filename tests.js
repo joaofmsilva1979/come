@@ -65,6 +65,9 @@ function robot(graine, n = 2) {
   }
   return { S, t: 400, mini, maxi };
 }
+{ const lis = f => require('fs').readFileSync(__dirname + '/' + f, 'utf8'), sw = lis('sw.js'), fichiers = JSON.parse(sw.match(/FICHIERS = (\[[^\]]*\])/)[1]);
+  verifie('version affichée = version du cache', lis('jeu.js').match(/VERSION = (\d+)/)[1] === sw.match(/come-v(\d+)/)[1]);
+  verifie('tous les fichiers du mode hors ligne existent', fichiers.every(f => require('fs').existsSync(__dirname + '/' + f))); }
 const T_PLOT = G.T.PLOT, T_HAIE = G.T.HAIE;
 for (const [n, N] of G.NIVEAUX.entries()) {
   const S = G.nouvelle(n), libre = x => { const c = Math.floor(x / TILE); return G.solide(S, c, SOL) && !G.solide(S, c, SOL - 1); };

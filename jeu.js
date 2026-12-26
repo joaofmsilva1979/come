@@ -1,4 +1,5 @@
 'use strict';
+const VERSION = 4;   // même numéro que le cache de sw.js, vérifié par tests.js
 const { TILE, ROWS, SOL, COLS, BMAX, T, NIVEAUX } = G;
 const H = 720, ENCRE = '#1d1026', IVOIRE = '#fff6e0', JAUNE = '#ffc61a', BLEU = '#0b6fe0';
 const cv = document.getElementById('jeu'), ctx = cv.getContext('2d');
@@ -25,6 +26,24 @@ fetch('assets/poses.json').then(r => r.json()).then(p => { POSES = p; });
 function pose(atlas, nom, x, y, k = 0.5, gauche = false) {
   if (!POSES) return; const [sx, sy, w, h, ax] = POSES[atlas][nom];
   ctx.save(); ctx.translate(x, y); if (gauche) ctx.scale(-1, 1); ctx.drawImage(IMG[atlas], sx, sy, w, h, -ax * k, -h * k, w * k, h * k); ctx.restore();
+}
+
+// le héros porte un contour blanc : il se détache de la foule peinte. Calculé une fois par pose.
+const contours = new Map();
+function poseHeros(nom, x, y, k, gauche) {
+  if (!POSES || !IMG[heros].naturalWidth) return; const cle = heros + nom, [sx, sy, w, h, ax] = POSES[heros][nom], m = 8; let c = contours.get(cle);
+  if (!c) {
+    c = document.createElement('canvas'); c.width = w + m * 2; c.height = h + m * 2; const g = c.getContext('2d');
+    for (let i = 0; i < 16; i++) g.drawImage(IMG[heros], sx, sy, w, h, m + Math.cos(i * Math.PI / 8) * 6, m + Math.sin(i * Math.PI / 8) * 6, w, h);
+    g.globalCompositeOperation = 'source-in'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.globalCompositeOperation = 'source-over'; g.drawImage(IMG[heros], sx, sy, w, h, m, m, w, h); contours.set(cle, c);
+  }
+  ctx.save(); ctx.translate(x, y); if (gauche) ctx.scale(-1, 1); ctx.drawImage(c, -(ax + m) * k, -(h + m) * k, c.width * k, c.height * k); ctx.restore();
+}
+function banderole(x, y, t) {
+  ctx.font = '900 34px system-ui,-apple-system,sans-serif'; const l = ctx.measureText(t).width + 44; ctx.fillStyle = '#fff'; ctx.strokeStyle = ENCRE; ctx.lineWidth = 4; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(x - l / 2, y); ctx.quadraticCurveTo(x, y + 12, x + l / 2, y); ctx.lineTo(x + l / 2, y + 52); ctx.quadraticCurveTo(x, y + 64, x - l / 2, y + 52); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#d9202a'; ctx.textAlign = 'center'; ctx.fillText(t, x, y + 44);
 }
 
 let S = G.nouvelle(), etat = 'titre', effets = [], bulle = null, secousse = 0, carteT = 0, dialogue = [], bilan = { secrets: 0, buts: 0 };
@@ -70,12 +89,37 @@ function audio() {
   if (AC.state !== 'running') AC.resume();
 }
 function note(f0, f1, d, type = 'square', v = 0.08, dans = 0) {
-  if (!AC || AC.state !== 'running') return;
+  if (!AC || AC.state !== 'running' || muet) return;
   const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime + dans;
   o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + d);
   g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + d);
   o.connect(g).connect(AC.destination); o.start(t); o.stop(t + d);
 }
+let muet = false; try { muet = localStorage.getItem('come-muet') === '1'; } catch (e) { /* stockage refusé */ }
+// ---------- Supporters ----------
+const VOIX = {}, foule = { pret: false, fond: null, chant: null, filtre: null };
+// calculé morceau par morceau dès l'ouverture, pour ne pas figer l'écran titre
+{ const f = F.fabrique(2026), file = ['fond', 'hourra', 'oh', 'chant'], suivant = () => { const n = file.shift(); if (!n) return; const d = f[n](); const b = new AudioBuffer({ length: d.length, sampleRate: F.SR }); b.copyToChannel(d, 0); VOIX[n] = b; setTimeout(suivant, 60); }; setTimeout(suivant, 400); }
+function joueVoix(n, v, boucle = false, pan = 0, depart = 0) {
+  const s = AC.createBufferSource(), g = AC.createGain(), p = AC.createStereoPanner(); s.buffer = VOIX[n]; s.loop = boucle; g.gain.value = v; p.pan.value = pan; s.connect(g).connect(p).connect(foule.filtre); s.start(0, depart); return g;
+}
+function ambiance() {   // appelée à chaque image
+  if (!AC || AC.state !== 'running') return;
+  if (!foule.pret) {
+    if (!VOIX.chant) return; foule.pret = true;
+    foule.filtre = AC.createBiquadFilter(); foule.filtre.type = 'lowpass'; foule.filtre.frequency.value = 9000; foule.vol = AC.createGain(); foule.vol.gain.value = 0; foule.filtre.connect(foule.vol).connect(AC.createDynamicsCompressor()).connect(AC.destination);
+    joueVoix('fond', 0.62, true, -0.7); joueVoix('fond', 0.62, true, 0.7, 3.4); foule.chant = joueVoix('chant', 0, true);
+  }
+  const t = AC.currentTime, calme = etat === 'pause' || panneauOuvert(), but = etat === 'fete' || S.fini, finale = S.N.but && S.c.x > S.N.surface - 900 && !S.zone;
+  foule.vol.gain.setTargetAtTime(muet || document.hidden ? 0 : calme ? 0.12 : etat === 'titre' ? 0.55 : finale || but ? 1 : 0.8, t, 0.25);
+  foule.filtre.frequency.setTargetAtTime(S.zone && etat === 'jeu' ? 420 : 9000, t, 0.2);   // depuis les vestiaires, le stade s'entend à travers le mur
+  foule.chant.gain.setTargetAtTime(but || finale || t % 32 < 16 ? 0.7 : 0, t, 0.5);   // deux couplets, puis une pause
+}
+function reaction(n, v) { if (foule.pret && !muet) joueVoix(n, v, false, (Math.random() - 0.5) * 0.6); }
+const FOULE = { but1: ['hourra', 1], but: ['hourra', 0.9], mat: ['hourra', 0.9], ko: ['hourra', 0.32], secret: ['hourra', 0.3], arret: ['oh', 0.8], rate: ['oh', 0.6], reprise: ['oh', 0.5], aie: ['oh', 0.3] };
+function reglerSon() { muet = !muet; try { localStorage.setItem('come-muet', muet ? '1' : '0'); } catch (e) { /* idem */ } montrerSon(); }
+function montrerSon() { $('son').textContent = muet ? '🔇 Son coupé' : '🔊 Son'; $('son').setAttribute('aria-pressed', String(!muet)); }
+
 const melodie = (n, d) => n.forEach((f, i) => note(f, f, d * 1.5, 'square', 0.07, i * d));
 const SONS = {
   saut: () => note(280, 620, 0.14), tir: () => note(200, 70, 0.12, 'triangle', 0.3), super: () => note(900, 120, 0.4, 'sawtooth', 0.12),
@@ -90,6 +134,8 @@ const TEXTES = { choc: 'Encore un !', secret: 'SECRET !', caisse: 'Surprise !', 
 function evenements() {
   for (const [n, x, y, v] of S.ev) {
     if (SONS[n]) SONS[n]();
+    if (FOULE[n]) reaction(...FOULE[n]);
+    if (n === 'but') { note(233, 233, 0.9, 'sawtooth', 0.07); note(294, 294, 0.9, 'sawtooth', 0.07); }   // corne de supporter
     if (n === 'ko') effets.push({ texte: v > 1 ? `COMBO ×${v}` : 'K.O. !', x, y: y - 40, t: 1 });
     if (n === 'mat') { effets.push({ texte: '+' + v, x: x + 40, y, t: 1.4 }); }
     if (n === 'mamie') parler(REPLIQUES[v], 'mamie');
@@ -119,10 +165,10 @@ function zone(p) {
   return p.x < (b.tir.x + b.saut.x) / 2 ? 'tir' : 'saut';
 }
 function action(p) { // écrans titre, carte, pause et fin
-  if (etat === 'titre' && p && p.y < 265 && scores.length) etat = 'scores';
+  if (etat === 'titre' && p && p.y < 262 && scores.length) etat = 'scores';
   else if (etat === 'scores') etat = 'titre';
   else if (etat === 'titre' && p && p.y > 642 && suite) reprendre();
-  else if (etat === 'titre') { partie = Date.now(); if (p) heros = p.x < W / 2 ? 'come' : 'charlie'; bilan = { secrets: 0, buts: 0 }; lancer(0); }
+  else if (etat === 'titre') { if (p) heros = p.x < W / 2 + 52 ? 'come' : 'charlie'; if (!reglesVues()) { ouvrirRegles(true); return true; } partie = Date.now(); bilan = { secrets: 0, buts: 0 }; lancer(0); }
   else if (etat === 'carte') return true;
   else if (etat === 'pause') etat = 'jeu';
   else if (etat === 'fete') { if (carteT < -2) etat = 'scores'; }
@@ -149,9 +195,11 @@ for (const n of ['touchstart', 'touchmove', 'gesturestart', 'dblclick', 'context
 addEventListener('touchend', audio);
 function toutLacher() { doigts.clear(); clav.g = clav.d = clav.s = false; sautAppui = tirAppui = false; }
 addEventListener('blur', toutLacher);
-document.addEventListener('visibilitychange', () => { if (document.hidden) { toutLacher(); if (etat === 'jeu') etat = 'pause'; } });
+document.addEventListener('visibilitychange', () => { if (AC) document.hidden ? AC.suspend() : AC.resume().catch(() => {}); if (document.hidden) { toutLacher(); if (etat === 'jeu') etat = 'pause'; } });
 const TOUCHES = { ArrowLeft: 'g', ArrowRight: 'd', ArrowUp: 's', ' ': 's' };
 addEventListener('keydown', e => {
+  if (panneauOuvert()) { if (e.key === 'Escape') { panneauOuvert().classList.remove('ouvert'); puisJouer = false; } return; }
+  if (e.key === 'm' || e.key === 'M') { audio(); reglerSon(); return; }
   audio(); const k = TOUCHES[e.key], tir = e.key === 'x' || e.key === 'X';
   if (!k && !tir && !'pPrR'.includes(e.key)) return;
   e.preventDefault(); if (e.repeat) return;
@@ -182,6 +230,7 @@ function fond(nom = S.zone ? 'vestiaires' : S.N.decor, o = (S.camX - (S.zone ? G
   const F = IMG[nom]; if (!F.complete || !F.naturalWidth) { ctx.fillStyle = '#4aa3e6'; ctx.fillRect(0, 0, W, H); return; }
   const p = F.naturalWidth;   // une copie sur deux en miroir : le raccord est toujours exact
   for (let k = Math.floor(o / p); k * p - o < W; k++) { ctx.save(); ctx.translate(Math.round(k * p - o), 0); if (k % 2) { ctx.translate(p, 0); ctx.scale(-1, 1); } ctx.drawImage(F, 0, 0, p, H); ctx.restore(); }
+  if (etat !== 'titre' && ['stade', 'barcelone', 'madrid', 'lisbonne'].includes(nom)) { const h = heros === 'come' ? 'CÔME' : 'CHARLIE'; for (let k = Math.floor(o / p); k * p - o < W; k++) for (const [d, t] of [[330, `ALLEZ ${h} !`], [1690, `${h} N° ${heros === 'come' ? 10 : 7}`]]) { const x = k * p - o + (k % 2 ? p - d : d); if (x > -300 && x < W + 300) banderole(x, 322, t); } }
 }
 const ATLAS = { [T.SOL]: 1, [T.TERRE]: 2, [T.BRIQUE]: 3, [T.VIDEE]: 5 };
 const SOLS = { parvis: 0, vestiaires: 2 };
@@ -263,7 +312,7 @@ function come() {
   ctx.fillStyle = 'rgba(20,10,30,.22)'; if (c.sol) { ctx.beginPath(); ctx.ellipse(c.x, c.y + 2, 38, 7, 0, 0, 7); ctx.fill(); }
   if (c.or > 0 && (c.or > 2 || Math.floor(c.or * 8) % 2)) { ctx.globalAlpha = 0.5; etoile(c.x, c.y - 62, 92 + Math.sin(S.t * 12) * 8, JAUNE); ctx.globalAlpha = 1; }
   if (c.brassard) { ctx.strokeStyle = JAUNE; ctx.lineWidth = 5; ctx.globalAlpha = 0.75; ctx.beginPath(); ctx.ellipse(c.x, c.y - 60, 56, 74, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
-  pose(heros, p, c.x, c.y + 3, 0.5, c.dir < 0);
+  poseHeros(p, c.x, c.y + 3, 0.5, c.dir < 0);
   // jongle automatique : chaque ballon suit la même cloche, décalée des autres
   for (let i = 0; i < c.tenus && !S.fini; i++) { const f = (S.t / PERIODE + i / c.tenus) % 1; ballon(c.x + c.dir * (44 + i * 5), c.y - 40 - 4 * f * (1 - f) * (c.tenus > 1 ? 145 : 95), 16, S.t * 5 + i); }
 }
@@ -311,9 +360,10 @@ function paroles(q) {
   ctx.beginPath(); ctx.moveTo(px - 11, y - 8); ctx.lineTo(px, y + 9); ctx.lineTo(px + 11, y - 8); ctx.fill(); ctx.stroke(); ctx.fillRect(px - 10, y - 13, 20, 7);
   ctx.fillStyle = ENCRE; ctx.textAlign = 'center'; ctx.fillText(q.texte, cx, y - 20);
 }
+const CARTES = () => [['come', W / 2 - 130, 292, 340, 0.92], ['charlie', W / 2 + 190, 352, 250, 0.68]];
 function ecranTitre(now) {
-  fond('stade', 540 + Math.sin(now / 9000) * 200); voile(0.28); texte('CÔME', W / 2, 150, 130, JAUNE); texte('le roi du jongle', W / 2, 208, 40); if (scores.length) texte(`★ Record : ${scores[0].score} · voir les scores`, W / 2, 252, 26, JAUNE); texte('Choisis ton joueur', W / 2, 292, 30, '#fff');
-  for (const [i, n] of ['come', 'charlie'].entries()) { const x = W / 2 + (i ? 190 : -190), a = heros === n; ctx.fillStyle = a ? 'rgba(255,198,26,.92)' : 'rgba(18,38,63,.72)'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 6; ctx.beginPath(); ctx.roundRect(x - 150, 308, 300, 330, 28); ctx.fill(); ctx.stroke(); pose(n, a ? 'victoire' : 'face', x, 575 - (a ? Math.abs(Math.sin(now / 260)) * 14 : 0), 0.8); texte(i ? 'CHARLIE' : 'CÔME', x, 622, 34); }
+  fond('stade', 540 + Math.sin(now / 9000) * 200); voile(0.28); texte('CÔME', W / 2, 168 + Math.sin(now / 420) * 4, 160, JAUNE); texte('le roi du jongle', W / 2, 216, 34); if (scores.length) texte(`★ Record : ${scores[0].score} · voir les scores`, W / 2, 250, 25, JAUNE); texte('Choisis ton joueur', W / 2 + 190, 332, 25, '#fff');
+  for (const [n, x, y, l, k] of CARTES()) { const a = heros === n; ctx.fillStyle = a ? 'rgba(255,198,26,.94)' : 'rgba(18,38,63,.76)'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 6; ctx.beginPath(); ctx.roundRect(x - l / 2, y, l, 638 - y, 28); ctx.fill(); ctx.stroke(); pose(n, a ? 'victoire' : 'face', x, 578 - (a ? Math.abs(Math.sin(now / 260)) * 10 : 0), k); texte(n === 'come' ? 'CÔME' : 'CHARLIE', x, 622, n === 'come' ? 44 : 32); }
   if (suite) { ctx.fillStyle = '#e8352f'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.beginPath(); ctx.roundRect(W / 2 - 300, 650, 600, 60, 30); ctx.fill(); ctx.stroke(); texte(`▶ Reprendre : ${NIVEAUX[suite.n].id} ${NIVEAUX[suite.n].nom}`, W / 2, 690, 28); }
   else texte(matchMedia('(pointer: coarse)').matches ? 'Touche ton joueur pour commencer' : 'Clavier : flèches, Espace, X pour tirer', W / 2, 690, 20);
 }
@@ -343,6 +393,7 @@ function boucle(now) {
     evenements(); if (S.fini && S.finT > 0.5) noterScore();
   }
   carteT -= dt; if (etat === 'carte' && carteT <= 0) { etat = 'jeu'; reste = 0; }
+  $('menu').classList.toggle('ouvert', etat === 'titre'); $('son').classList.toggle('ouvert', etat === 'titre' || etat === 'pause'); ambiance();
   if (etat === 'titre') ecranTitre(now); else if (etat === 'scores') ecranScores(); else if (etat === 'carte') ecranCarte(); else if (etat === 'fete') ecranFete(now); else dessiner(dt);
   requestAnimationFrame(boucle);
 }
@@ -351,18 +402,42 @@ requestAnimationFrame(boucle);
 // ---------- Installation ----------
 const debout = matchMedia('(orientation: portrait) and (pointer: coarse)');
 debout.addEventListener('change', () => { if (debout.matches && etat === 'jeu') { toutLacher(); etat = 'pause'; } });
+const $ = id => document.getElementById(id), panneauOuvert = () => document.querySelector('.panneau.ouvert');
+let puisJouer = false, invite = null;
+function reglesVues() { try { return !!localStorage.getItem('come-regles'); } catch (e) { return true; } }
+function ouvrirRegles(jouer) {
+  puisJouer = jouer; $('regles-ok').textContent = jouer ? 'C’est parti !' : 'Retour'; $('regles').classList.add('ouvert'); $('regles').scrollTop = 0;
+  if (POSES) for (const li of document.querySelectorAll('[data-pose]')) {
+    let [atlas, nom] = li.dataset.pose.split(' '); if (atlas === 'heros') atlas = heros;
+    const c = li.querySelector('canvas') || li.insertBefore(document.createElement('canvas'), li.firstChild), [x, y, w, h] = POSES[atlas][nom], k = Math.min(174 / w, 198 / h);
+    c.width = 174; c.height = 198; c.getContext('2d').drawImage(IMG[atlas], x, y, w, h, (174 - w * k) / 2, (198 - h * k) / 2, w * k, h * k);
+  }
+}
 {
-  const P = new URLSearchParams(location.search), force = P.get('installer'), panneau = document.getElementById('installer');
+  const P = new URLSearchParams(location.search), force = P.get('installer'), tactile = matchMedia('(pointer: coarse)').matches;
   const ios = force ? force === 'ios' : /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const ordi = force ? force === 'ordi' : !ios && !tactile;
   const installe = navigator.standalone === true || matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches;
-  document.getElementById(ios ? 'installer-autre' : 'installer-ios').style.display = 'none';
-  // le jeu bloque les gestes sur tout le document : le panneau garde les siens
-  for (const n of ['pointerdown', 'pointermove', 'touchstart', 'touchmove']) panneau.addEventListener(n, e => e.stopPropagation());
-  document.getElementById('installer-passer').addEventListener('click', () => { panneau.classList.remove('ouvert'); audio(); });
-  if (force || (matchMedia('(pointer: coarse)').matches && !installe)) panneau.classList.add('ouvert');
+  $('installer-ios').hidden = !ios; $('installer-ordi').hidden = !ordi; $('installer-android').hidden = ios || ordi;
+  $('ouvrir-installer').hidden = installe; $('regles-clavier').hidden = tactile; $('version').textContent = 'Version ' + VERSION;
+  // le jeu bloque les gestes sur tout le document : menu et panneaux gardent les leurs
+  montrerSon(); $('son').addEventListener('click', () => { $('son').blur(); audio(); reglerSon(); });
+  for (const q of [$('menu'), $('son'), $('regles'), $('installer')]) for (const n of ['pointerdown', 'pointermove', 'touchstart', 'touchmove', 'keydown']) q.addEventListener(n, e => e.stopPropagation());
+  // Android et Chrome proposent une installation en une touche
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); invite = e; $('installer-android').hidden = false; $('installer-bouton').hidden = false; $('installer-etapes').hidden = true; });
+  $('installer-bouton').addEventListener('click', async () => { if (!invite) return; invite.prompt(); const r = await invite.userChoice; invite = null; $('installer-bouton').hidden = true; if (r.outcome === 'accepted') $('installer').classList.remove('ouvert'); else $('installer-etapes').hidden = false; });
+  addEventListener('appinstalled', () => { $('installer').classList.remove('ouvert'); $('ouvrir-installer').hidden = true; });
+  $('ouvrir-installer').addEventListener('click', () => { $('ouvrir-installer').blur(); $('installer').classList.add('ouvert'); });
+  $('ouvrir-regles').addEventListener('click', () => { $('ouvrir-regles').blur(); ouvrirRegles(false); });
+  $('installer-passer').addEventListener('click', () => { $('installer-passer').blur(); $('installer').classList.remove('ouvert'); audio(); });
+  $('regles-ok').addEventListener('click', () => {
+    $('regles-ok').blur(); $('regles').classList.remove('ouvert'); audio(); try { localStorage.setItem('come-regles', '1'); } catch (e) { /* stockage refusé */ }
+    if (puisJouer) { puisJouer = false; partie = Date.now(); bilan = { secrets: 0, buts: 0 }; lancer(0); }
+  });
+  if (force || (tactile && !installe)) $('installer').classList.add('ouvert');
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || P.has('sw'))) {
     const dejaLa = !!navigator.serviceWorker.controller; let aRecharger = false;
-    const recharger = () => { if (aRecharger && etat === 'titre') { aRecharger = false; location.reload(); } };   // jamais en pleine partie
+    const recharger = () => { if (aRecharger && etat === 'titre' && !panneauOuvert()) { aRecharger = false; location.reload(); } };   // jamais en pleine partie
     navigator.serviceWorker.addEventListener('controllerchange', () => { aRecharger = dejaLa; recharger(); });
     setInterval(recharger, 2000);
     navigator.serviceWorker.register('sw.js').then(r => document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); })).catch(() => {});

@@ -18,25 +18,88 @@ canvas{position:absolute;display:block}
 #safe{position:absolute;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 #tourne{display:none;position:absolute;inset:0;background:#12263f;color:#fff;font:700 24px system-ui;align-items:center;justify-content:center;text-align:center;padding:24px}
 @media (orientation:portrait) and (pointer:coarse){#tourne{display:flex}}
-#installer{display:none;position:absolute;inset:0;z-index:2;overflow:auto;touch-action:pan-y;background:#0b6fe0;color:#fff;font:600 18px/1.45 system-ui,-apple-system,sans-serif;text-align:center;padding:max(16px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));box-sizing:border-box}
-#installer.ouvert{display:block}
-#installer img{width:84px;border-radius:19px}
-#installer h1{font-size:26px;margin:8px 0}
-#installer ol{display:inline-block;text-align:left;margin:4px 0 14px;padding-left:26px}
-#installer button{display:block;margin:0 auto;min-height:48px;padding:0 26px;border:0;border-radius:24px;background:#ffc61a;color:#1d1026;font:800 18px system-ui}
+#menu{display:none;position:fixed;inset:auto 0 0;z-index:1;justify-content:space-between;align-items:flex-end;pointer-events:none;padding:0 max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+#menu.ouvert{display:flex}
+#menu div{display:flex;flex-direction:column;gap:8px;width:126px}
+#menu button,#menu a{pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:46px;box-sizing:border-box;padding:4px 8px;border:2px solid #fff;border-radius:16px;background:rgba(18,38,63,.86);color:#fff;font:800 14px/1.2 system-ui,-apple-system,sans-serif;text-align:center;text-decoration:none;cursor:pointer}
+#menu #ouvrir-installer{background:#ffc61a;color:#1d1026}
+#menu small{font-weight:600;font-size:12px}
+#son{display:none;position:fixed;z-index:1;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));min-height:46px;padding:0 14px;border:2px solid #fff;border-radius:23px;background:#12263f;color:#fff;font:800 14px system-ui,-apple-system,sans-serif;cursor:pointer}
+#son.ouvert{display:block}
+.panneau{display:none;position:fixed;inset:0;z-index:2;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;background:#0b57b4;color:#fff;font:600 17px/1.4 system-ui,-apple-system,sans-serif;text-align:center;padding:max(14px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));box-sizing:border-box}
+.panneau.ouvert{display:block}
+.panneau h1{font-size:26px;line-height:1.2;margin:4px 0 12px}
+.panneau p{margin:10px auto;max-width:640px}
+.panneau button{display:block;margin:12px auto 0;min-height:50px;padding:0 28px;border:0;border-radius:25px;background:#ffc61a;color:#1d1026;font:800 18px system-ui,-apple-system,sans-serif;cursor:pointer}
+.panneau .discret{background:none;color:#fff;text-decoration:underline;font-size:16px;margin-top:4px}
+.cartes{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:10px;max-width:940px;margin:0 auto;padding:0;list-style:none}
+.cartes li{display:flex;align-items:center;gap:12px;background:#fff;color:#1d1026;border-radius:16px;padding:8px 14px;text-align:left}
+.cartes canvas{position:static;flex:none;width:58px;height:66px}
+.cartes svg{flex:none;margin-left:auto}
+.cartes .n{flex:none;width:36px;height:36px;border-radius:50%;background:#1d1026;color:#ffc61a;display:grid;place-items:center;font-weight:900}
+.aide{font-size:15px}
+#regles-ok{position:sticky;bottom:0;box-shadow:0 0 0 4px #0b57b4}
+#installer .icone{width:48px;border-radius:12px}
+#installer .cartes{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+#installer h1{margin:2px 0 8px;font-size:24px}
+#installer p{margin:8px auto}
+#installer .qr{width:150px;border-radius:12px;background:#fff}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
 <div id="safe"></div>
 <canvas id="jeu" role="img" aria-label="Le jeu de Côme"></canvas>
 <div id="tourne">Tourne ton appareil pour jouer</div>
-<div id="installer" role="dialog" aria-labelledby="installer-titre">
-<img src="icons/icon-192.png" alt="">
-<h1 id="installer-titre">Installe le jeu de Côme</h1>
-<ol id="installer-ios"><li>Dans Safari, touche <b>Partager</b> (le carré avec une flèche vers le haut).</li><li>Choisis <b>Sur l’écran d’accueil</b>, puis <b>Ajouter</b>.</li><li>Ouvre le jeu avec sa nouvelle icône.</li></ol>
-<ol id="installer-autre"><li>Ouvre le menu du navigateur.</li><li>Choisis <b>Installer l’application</b> ou <b>Ajouter à l’écran d’accueil</b>.</li></ol>
-<button id="installer-passer" type="button">Jouer dans le navigateur</button>
+<nav id="menu" aria-label="Informations">
+<div><button id="ouvrir-installer" type="button">Installer l’appli</button><button id="ouvrir-regles" type="button">Règles du jeu</button></div>
+<div><a href="confidentialite.html">Confidentialité<small id="version"></small></a></div>
+</nav>
+<div id="regles" class="panneau" role="dialog" aria-modal="true" aria-labelledby="regles-titre">
+<h1 id="regles-titre">Règles du jeu</h1>
+<ul class="cartes">
+<li data-pose="heros course1"><span><b>Cours</b> avec ◀ ▶ et <b>saute</b> avec SAUT.</span></li>
+<li data-pose="heros frappe"><span><b>TIR</b> envoie un ballon. C’est la seule façon d’éliminer un adversaire.</span></li>
+<li data-pose="heros jongleD"><span>Tu jongles avec <b>3 ballons au maximum</b>. Ramasse-les en chemin.</span></li>
+<li data-pose="heros decu"><span><b>Plus de ballon ?</b> Recule en chercher un. Il y en a aussi de cachés.</span></li>
+<li data-pose="heros touche"><span><b>Touché ?</b> Tu perds un ballon. Si tu n’en as plus, retour au drapeau.</span></li>
+<li data-pose="autres dwight_face"><span><b>Carton rouge</b> au ras du sol : saute par-dessus !</span></li>
+<li data-pose="heros tete"><span>Tape les <b>blocs dorés</b> avec la tête et cherche les passages secrets.</span></li>
+<li data-pose="autres mamie_bravo"><span><b>Mamie</b> t’offre un ballon. 25 médailles aussi.</span></li>
+<li data-pose="autres papa_saut"><span><b>Au but :</b> un ballon gardé = un tir. Tire quand le gardien saute !</span></li>
+<li data-pose="heros victoire"><span><b>Un seul but suffit</b> pour gagner. Ta partie est gardée à chaque niveau.</span></li>
+</ul>
+<p id="regles-clavier" class="aide">Clavier : flèches pour courir, Espace pour sauter, X pour tirer, P pour la pause, M pour le son.</p>
+<button id="regles-ok" type="button">C’est parti !</button>
 </div>
+<div id="installer" class="panneau" role="dialog" aria-modal="true" aria-labelledby="installer-titre">
+<img class="icone" src="icons/icon-192.png" alt="">
+<h1 id="installer-titre">Mets le jeu sur ton écran d’accueil</h1>
+<div id="installer-ios">
+<ol class="cartes">
+<li><span class="n">1</span><span>Dans <b>Safari</b>, touche <b>Partager</b></span><svg width="38" height="38" viewBox="0 0 40 40" fill="none" stroke="#0b6fe0" stroke-width="3" aria-hidden="true"><path d="M13 16H9v20h22V16h-4M20 4v20M13 11l7-7 7 7"/></svg></li>
+<li><span class="n">2</span><span>Descends et touche <b>Sur l’écran d’accueil</b></span><svg width="38" height="38" viewBox="0 0 40 40" fill="none" stroke="#0b6fe0" stroke-width="3" aria-hidden="true"><rect x="6" y="6" width="28" height="28" rx="7"/><path d="M20 13v14M13 20h14"/></svg></li>
+<li><span class="n">3</span><span>Touche <b>Ajouter</b>, puis ouvre le jeu avec son icône</span></li>
+</ol>
+<p class="aide">Tu ne vois pas Partager ? Touche d’abord <b>•••</b> à côté de l’adresse.<br>Tu viens d’un message ? Ouvre d’abord le lien dans Safari.</p>
+</div>
+<div id="installer-android">
+<button id="installer-bouton" type="button" hidden>Installer maintenant</button>
+<ol id="installer-etapes" class="cartes">
+<li><span class="n">1</span><span>Touche le menu <b>⋮</b> du navigateur</span></li>
+<li><span class="n">2</span><span>Choisis <b>Installer l’application</b> ou <b>Ajouter à l’écran d’accueil</b></span></li>
+<li><span class="n">3</span><span>Ouvre le jeu avec son icône</span></li>
+</ol>
+</div>
+<div id="installer-ordi">
+<p>Le jeu est fait pour iPhone et iPad. Scanne ce code avec l’appareil photo, puis suis les étapes.</p>
+<img class="qr" src="icons/qr.png" alt="Code QR vers le jeu">
+</div>
+<p>Plein écran, sans barre du navigateur, et jouable sans internet.</p>
+<button id="installer-passer" class="discret" type="button">Continuer dans le navigateur</button>
+</div>
+<button id="son" type="button"></button>
+<script src="foule.js"></script>
 <script src="logique.js"></script>
 <script src="jeu.js"></script>
 </body>

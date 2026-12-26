@@ -1,9 +1,11 @@
 // Réseau d'abord : une mise à jour arrive tout de suite ; le cache ne sert que hors connexion.
 // À chaque publication : monter le numéro, sinon l'appli installée ne se recharge pas.
-const CACHE = 'come-v3';
+const CACHE = 'come-v4';
 const FICHIERS = [
   "./",
   "./index.html",
+  "./confidentialite.html",
+  "./foule.js",
   "./logique.js",
   "./jeu.js",
   "./manifest.webmanifest",
@@ -23,7 +25,8 @@ const FICHIERS = [
   "./icons/apple-touch-icon.png",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
-  "./icons/icon-maskable-512.png"
+  "./icons/icon-maskable-512.png",
+  "./icons/qr.png"
 ];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FICHIERS.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 // les autres jeux du même site partagent ce stockage : ne vider que les anciens caches de Côme
