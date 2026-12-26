@@ -30,6 +30,19 @@ function pose(atlas, nom, x, y, k = 0.5, gauche = false) {
 let S = G.nouvelle(), etat = 'titre', effets = [], bulle = null, secousse = 0, carteT = 0, dialogue = [], bilan = { secrets: 0, buts: 0 };
 function lancer(n, garde) { S = G.nouvelle(n, garde); effets = []; bulle = null; dialogue = []; etat = 'carte'; carteT = 1.8; }
 
+// ---------- Meilleurs scores, gardés sur l'appareil ----------
+const CLE = 'come-scores';
+let partie = 0, dejaNotee = null, scores = [];
+try { const l = JSON.parse(localStorage.getItem(CLE)); if (Array.isArray(l)) scores = l.filter(q => q && q.score > 0).slice(0, 5); } catch (e) { /* stockage illisible ou refusé : on joue sans */ }
+// noté à la fin de chaque niveau : une partie arrêtée en route compte, et ne prend qu'une ligne
+function noterScore() {
+  if (dejaNotee === S || !partie) return; dejaNotee = S;
+  const moi = { id: partie, heros, score: S.score, niveau: S.N.id, date: Date.now() }, deja = scores.find(q => q.id === partie);
+  if (deja && deja.score >= moi.score) return;
+  scores = [...scores.filter(q => q.id !== partie), moi].sort((a, b) => b.score - a.score).slice(0, 5);
+  try { localStorage.setItem(CLE, JSON.stringify(scores)); } catch (e) { /* idem */ }
+}
+
 // ---------- Répliques ----------
 const REPLIQUES = {
   papa: { arrivee: [['Papa, tu es prêt ?', 'Prêt ? Je suis né prêt !']], but: [['Papa, le ballon est derrière toi !', 'J’avais le soleil dans les yeux !'], ['Papa, tu ranges les ballons !', 'On refait un match ?']], arret: [['Pas mal… pour un papa.', 'Et encore, je m’échauffe !']] },
@@ -96,10 +109,12 @@ function zone(p) {
   return p.x < (b.tir.x + b.saut.x) / 2 ? 'tir' : 'saut';
 }
 function action(p) { // écrans titre, carte, pause et fin
-  if (etat === 'titre') { if (p) heros = p.x < W / 2 ? 'come' : 'charlie'; bilan = { secrets: 0, buts: 0 }; lancer(0); }
+  if (etat === 'titre' && p && p.y < 265 && scores.length) etat = 'scores';
+  else if (etat === 'scores') etat = 'titre';
+  else if (etat === 'titre') { partie = Date.now(); if (p) heros = p.x < W / 2 ? 'come' : 'charlie'; bilan = { secrets: 0, buts: 0 }; lancer(0); }
   else if (etat === 'carte') return true;
   else if (etat === 'pause') etat = 'jeu';
-  else if (etat === 'fete') { if (carteT < -2) etat = 'titre'; }
+  else if (etat === 'fete') { if (carteT < -2) etat = 'scores'; }
   else if (S.fini && S.finT > 1.5) {
     bilan.secrets += S.secrets.size; bilan.buts += S.gardien.buts;
     if (S.N.dernier) { etat = 'fete'; carteT = 0; dialogue = []; bulle = null; } else lancer(S.n + 1, { score: S.score, pieces: S.pieces, tenus: S.c.tenus });
@@ -130,7 +145,7 @@ addEventListener('keydown', e => {
   if (!k && !tir && !'pPrR'.includes(e.key)) return;
   e.preventDefault(); if (e.repeat) return;
   if (etat === 'titre' && (k === 'g' || k === 'd')) { heros = k === 'g' ? 'come' : 'charlie'; return; }
-  if ('rR'.includes(e.key)) { if (etat !== 'titre') lancer(S.n); return; }
+  if ('rR'.includes(e.key)) { if (etat !== 'titre' && etat !== 'scores') lancer(S.n); return; }
   if ('pP'.includes(e.key)) { if (etat === 'jeu' || etat === 'pause') etat = etat === 'jeu' ? 'pause' : 'jeu'; return; }
   if (action()) return;
   if (tir) tirAppui = true; else { clav[k] = true; if (k === 's') sautAppui = true; }
@@ -286,9 +301,18 @@ function paroles(q) {
   ctx.fillStyle = ENCRE; ctx.textAlign = 'center'; ctx.fillText(q.texte, cx, y - 20);
 }
 function ecranTitre(now) {
-  fond('stade', 540 + Math.sin(now / 9000) * 200); voile(0.28); texte('CÔME', W / 2, 150, 130, JAUNE); texte('le roi du jongle', W / 2, 208, 40); texte('Choisis ton joueur', W / 2, 282, 32, '#fff');
+  fond('stade', 540 + Math.sin(now / 9000) * 200); voile(0.28); texte('CÔME', W / 2, 150, 130, JAUNE); texte('le roi du jongle', W / 2, 208, 40); if (scores.length) texte(`★ Record : ${scores[0].score} · voir les scores`, W / 2, 252, 26, JAUNE); texte('Choisis ton joueur', W / 2, 292, 30, '#fff');
   for (const [i, n] of ['come', 'charlie'].entries()) { const x = W / 2 + (i ? 190 : -190), a = heros === n; ctx.fillStyle = a ? 'rgba(255,198,26,.92)' : 'rgba(18,38,63,.72)'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 6; ctx.beginPath(); ctx.roundRect(x - 150, 308, 300, 330, 28); ctx.fill(); ctx.stroke(); pose(n, a ? 'victoire' : 'face', x, 575 - (a ? Math.abs(Math.sin(now / 260)) * 14 : 0), 0.8); texte(i ? 'CHARLIE' : 'CÔME', x, 622, 34); }
   texte(matchMedia('(pointer: coarse)').matches ? 'Touche ton joueur pour commencer' : 'Clavier : flèches, Espace, X pour tirer', W / 2, 690, 20);
+}
+function ecranScores() {
+  fond('stade', 540); voile(0.5); texte('MEILLEURS SCORES', W / 2, 130, 72, JAUNE);
+  for (const [i, q] of scores.entries()) {
+    const y = 200 + i * 86, x = W / 2 - 400, moi = q.id === partie; ctx.fillStyle = moi ? 'rgba(255,198,26,.92)' : 'rgba(18,38,63,.78)'; ctx.beginPath(); ctx.roundRect(x, y, 800, 74, 20); ctx.fill();
+    texte(i + 1, x + 44, y + 50, 38); texte(q.heros === 'charlie' ? 'Charlie' : 'Côme', x + 100, y + 49, 34, IVOIRE, 'left'); texte(q.score, x + 470, y + 50, 40, IVOIRE, 'right');
+    texte(`niveau ${q.niveau}`, x + 510, y + 47, 24, IVOIRE, 'left'); texte(new Date(q.date).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }), x + 770, y + 47, 24, IVOIRE, 'right');
+  }
+  texte('Touche pour revenir', W / 2, 682, 28);
 }
 function ecranCarte() { ctx.fillStyle = '#12142e'; ctx.fillRect(0, 0, W, H); texte('NIVEAU ' + S.N.id, W / 2, 220, 74, JAUNE); texte(S.N.nom, W / 2, 290, 44); pose(heros, 'debout', W / 2 - 60, 500, 0.6); texte('× ' + S.c.tenus, W / 2 + 82, 450, 46); ballon(W / 2 + 20, 434, 24); }
 function ecranFete(now) {
@@ -304,10 +328,10 @@ function boucle(now) {
     reste += dt;
     // un appui n'est consommé que si au moins un pas de calcul a lieu
     if (reste >= 1 / 120) { const k = commandes(); while (reste >= 1 / 120) { G.pas(S, 1 / 120, k); k.sautAppui = k.tirAppui = false; reste -= 1 / 120; } }
-    evenements();
+    evenements(); if (S.fini && S.finT > 0.5) noterScore();
   }
   carteT -= dt; if (etat === 'carte' && carteT <= 0) { etat = 'jeu'; reste = 0; }
-  if (etat === 'titre') ecranTitre(now); else if (etat === 'carte') ecranCarte(); else if (etat === 'fete') ecranFete(now); else dessiner(dt);
+  if (etat === 'titre') ecranTitre(now); else if (etat === 'scores') ecranScores(); else if (etat === 'carte') ecranCarte(); else if (etat === 'fete') ecranFete(now); else dessiner(dt);
   requestAnimationFrame(boucle);
 }
 requestAnimationFrame(boucle);
