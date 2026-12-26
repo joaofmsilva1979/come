@@ -24,6 +24,11 @@ canvas{position:absolute;display:block}
 #menu button,#menu a{pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:46px;box-sizing:border-box;padding:4px 8px;border:2px solid #fff;border-radius:16px;background:rgba(18,38,63,.86);color:#fff;font:800 14px/1.2 system-ui,-apple-system,sans-serif;text-align:center;text-decoration:none;cursor:pointer}
 #menu #ouvrir-installer{background:#ffc61a;color:#1d1026}
 #menu small{font-weight:600;font-size:12px}
+#pause{display:none;position:fixed;z-index:1;top:47%;left:50%;transform:translateX(-50%);width:min(440px,60vw);grid-template-columns:1fr 1fr;gap:12px}
+#pause.ouvert{display:grid}
+#pause button{min-height:52px;padding:6px 10px;border:2px solid #fff;border-radius:18px;background:rgba(18,38,63,.94);color:#fff;font:800 16px/1.2 system-ui,-apple-system,sans-serif;cursor:pointer}
+#pause #pause-reprendre{grid-column:1/-1;min-height:58px;background:#ffc61a;color:#1d1026;font-size:20px}
+@media (orientation:portrait) and (pointer:coarse){#pause.ouvert{display:none}}
 #son{display:none;position:fixed;z-index:1;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));min-height:46px;padding:0 14px;border:2px solid #fff;border-radius:23px;background:#12263f;color:#fff;font:800 14px system-ui,-apple-system,sans-serif;cursor:pointer}
 #son.ouvert{display:block}
 .panneau{display:none;position:fixed;inset:0;z-index:2;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;background:#0b57b4;color:#fff;font:600 17px/1.4 system-ui,-apple-system,sans-serif;text-align:center;padding:max(14px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));box-sizing:border-box}
@@ -69,8 +74,9 @@ canvas{position:absolute;display:block}
 <li data-pose="autres papa_saut"><span><b>Au but :</b> un ballon gardé = un tir. Tire quand le gardien saute !</span></li>
 <li data-pose="heros sommet"><span><b>Étoile multicolore :</b> attrape-la, c’est un moment fou !</span></li>
 <li data-pose="heros victoire"><span><b>Un seul but suffit</b> pour gagner. Ta partie est gardée à chaque niveau.</span></li>
+<li data-pose="heros debout"><span><b>Pause ❚❚ :</b> reprends, recommence le niveau ou arrête la partie.</span></li>
 </ul>
-<p id="regles-clavier" class="aide">Clavier : flèches pour courir, Espace pour sauter, X pour tirer, P pour la pause, M pour le son.</p>
+<p id="regles-clavier" class="aide">Clavier : flèches pour courir, Espace pour sauter, X pour tirer, P pour la pause, R pour recommencer, M pour le son.</p>
 <button id="regles-ok" type="button">C’est parti !</button>
 </div>
 <div id="installer" class="panneau" role="dialog" aria-modal="true" aria-labelledby="installer-titre">
@@ -99,6 +105,11 @@ canvas{position:absolute;display:block}
 <p>Plein écran, sans barre du navigateur, et jouable sans internet.</p>
 <button id="installer-passer" class="discret" type="button">Continuer dans le navigateur</button>
 </div>
+<nav id="pause" aria-label="Pause">
+<button id="pause-reprendre" type="button">▶ Reprendre</button>
+<button id="pause-recommencer" type="button">Recommencer le niveau</button>
+<button id="pause-arreter" type="button">Arrêter la partie</button>
+</nav>
 <button id="son" type="button"></button>
 <script src="foule.js"></script>
 <script src="logique.js"></script>

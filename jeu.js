@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = 5;   // même numéro que le cache de sw.js, vérifié par tests.js
+const VERSION = 6;   // même numéro que le cache de sw.js, vérifié par tests.js
 const { TILE, ROWS, SOL, COLS, BMAX, T, NIVEAUX } = G;
 const H = 720, ENCRE = '#1d1026', IVOIRE = '#fff6e0', JAUNE = '#ffc61a', BLEU = '#0b6fe0';
 const cv = document.getElementById('jeu'), ctx = cv.getContext('2d');
@@ -71,6 +71,9 @@ const CLE_SUITE = 'come-suite';
 let suite = null;
 try { const q = JSON.parse(localStorage.getItem(CLE_SUITE)); if (q && NIVEAUX[q.n] && q.n > 0 && q.garde && q.bilan) suite = q; } catch (e) { /* idem */ }
 function garderSuite(q) { suite = q; try { if (q) localStorage.setItem(CLE_SUITE, JSON.stringify(q)); else localStorage.removeItem(CLE_SUITE); } catch (e) { /* idem */ } }
+// recommencer rend le score et les ballons du début du niveau, pas ceux perdus depuis
+function recommencer() { toutLacher(); lancer(S.n, suite && suite.n === S.n ? suite.garde : {}); }
+function arreter() { toutLacher(); S = G.nouvelle(); effets = []; bulle = null; dialogue = []; etat = 'titre'; }
 function reprendre() { heros = suite.heros === 'charlie' ? 'charlie' : 'come'; partie = suite.partie; bilan = { ...suite.bilan }; lancer(suite.n, suite.garde); }
 
 // ---------- Répliques ----------
@@ -177,7 +180,7 @@ function action(p) { // écrans titre, carte, pause et fin
   else if (etat === 'titre' && p && p.y > 642 && suite) reprendre();
   else if (etat === 'titre') { if (p) heros = p.x < W / 2 + 52 ? 'come' : 'charlie'; if (!reglesVues()) { ouvrirRegles(true); return true; } partie = Date.now(); bilan = { secrets: 0, buts: 0 }; lancer(0); }
   else if (etat === 'carte') return true;
-  else if (etat === 'pause') etat = 'jeu';
+  else if (etat === 'pause') { if (!p) etat = 'jeu'; }   // au doigt, seuls les boutons agissent
   else if (etat === 'fete') { if (carteT < -2) etat = 'scores'; }
   else if (S.fini && S.finT > 1.5) {
     bilan.secrets += S.secrets.size; bilan.buts += S.gardien.buts;
@@ -211,7 +214,7 @@ addEventListener('keydown', e => {
   if (!k && !tir && !'pPrR'.includes(e.key)) return;
   e.preventDefault(); if (e.repeat) return;
   if (etat === 'titre' && (k === 'g' || k === 'd')) { heros = k === 'g' ? 'come' : 'charlie'; return; }
-  if ('rR'.includes(e.key)) { if (etat !== 'titre' && etat !== 'scores') lancer(S.n); return; }
+  if ('rR'.includes(e.key)) { if (etat === 'jeu' || etat === 'pause') recommencer(); return; }
   if ('pP'.includes(e.key)) { if (etat === 'jeu' || etat === 'pause') etat = etat === 'jeu' ? 'pause' : 'jeu'; return; }
   if (action()) return;
   if (tir) tirAppui = true; else { clav[k] = true; if (k === 's') sautAppui = true; }
@@ -409,7 +412,7 @@ function dessiner(dt) {
   if (S.fou) { ctx.fillStyle = ENCRE; ctx.fillRect(W / 2 - 154, 84, 308, 16); ctx.fillStyle = `hsl(${S.t * 160 % 360} 95% 62%)`; ctx.fillRect(W / 2 - 150, 88, 300 * Math.max(0, S.fou.t) / 11, 8); }
   interfaceJeu();
   if (bulle) { bulle.t -= dt; texte(bulle.texte, W / 2, 168, 34, JAUNE); if (bulle.t <= 0) bulle = null; }
-  if (etat === 'pause') { voile(); texte('PAUSE', W / 2, 330, 90); texte('Touche pour reprendre', W / 2, 410, 34); }
+  if (etat === 'pause') { voile(); texte('PAUSE', W / 2, 270, 90); }
   if (S.fini && S.finT > 0.4) { texte(S.N.mat ? 'BRAVO !' : 'VICTOIRE !', W / 2, 235, 110, JAUNE); if (S.finT > 0.9) texte(`${S.N.but ? S.gardien.buts + (S.gardien.buts > 1 ? ' buts · ' : ' but · ') : ''}${S.pieces} médailles · ${S.secrets.size} secret${S.secrets.size > 1 ? 's' : ''} sur ${S.N.secrets}`, W / 2, 292, 32); if (S.finT > 1.5) texte('Touche pour continuer', W / 2, 340, 28); }
 }
 function paroles(q) {
@@ -452,7 +455,7 @@ function boucle(now) {
     evenements(); if (S.fini && S.finT > 0.5) noterScore();
   }
   carteT -= dt; if (etat === 'carte' && carteT <= 0) { etat = 'jeu'; reste = 0; }
-  $('menu').classList.toggle('ouvert', etat === 'titre'); $('son').classList.toggle('ouvert', etat === 'titre' || etat === 'pause'); ambiance();
+  $('menu').classList.toggle('ouvert', etat === 'titre'); $('pause').classList.toggle('ouvert', etat === 'pause'); $('son').classList.toggle('ouvert', etat === 'titre' || etat === 'pause'); ambiance();
   if (etat === 'titre') ecranTitre(now); else if (etat === 'scores') ecranScores(); else if (etat === 'carte') ecranCarte(); else if (etat === 'fete') ecranFete(now); else dessiner(dt);
   requestAnimationFrame(boucle);
 }
@@ -480,6 +483,7 @@ function ouvrirRegles(jouer) {
   $('installer-ios').hidden = !ios; $('installer-ordi').hidden = !ordi; $('installer-android').hidden = ios || ordi;
   $('ouvrir-installer').hidden = installe; $('regles-clavier').hidden = tactile; $('version').textContent = 'Version ' + VERSION;
   // le jeu bloque les gestes sur tout le document : menu et panneaux gardent les leurs
+  for (const [id, f] of [['pause-reprendre', () => { etat = 'jeu'; }], ['pause-recommencer', recommencer], ['pause-arreter', arreter]]) $(id).addEventListener('click', () => { $(id).blur(); audio(); if (etat === 'pause') f(); });
   montrerSon(); $('son').addEventListener('click', () => { $('son').blur(); audio(); reglerSon(); });
   for (const q of [$('menu'), $('son'), $('regles'), $('installer')]) for (const n of ['pointerdown', 'pointermove', 'touchstart', 'touchmove', 'keydown']) q.addEventListener(n, e => e.stopPropagation());
   // Android et Chrome proposent une installation en une touche
