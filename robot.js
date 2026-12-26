@@ -7,8 +7,8 @@ function touches(plan, t) { let d = 0; for (const [l, s, j, f] of plan) { if (t 
 let hardi = 0;   // monte quand il n'avance plus : il accepte alors de perdre un ballon pour passer
 function valeur(S0, plan, retard) {
   const S = copie(S0), m0 = S.morts, k0 = S.kos; let v = 0, tot = 0;
-  for (let i = 0; i < 84; i++) { G.pas(S, 1 / 60, touches(plan, i / 60 - retard)); tot += S.c.x; if (S.fini || (S0.zone && !S.zone)) return 9e5 - i; if (S.morts > m0) return -9000 + S.c.x * 0.001 + i; }
-  const c = S.c; v = c.x + 0.35 * (Y - Math.min(Y, c.y)) + S.c.tenus * 330 + (S.kos - k0) * 420 + (c.brassard ? 200 : 0) + (S.fou && !S0.fou ? 150 : 0) + 0.35 * (tot / 84 - S0.c.x);
+  for (let i = 0; i < (hardi ? 160 : 84); i++) { G.pas(S, 1 / 60, touches(plan, i / 60 - retard)); tot += S.c.x; if (S.fini || (S0.zone && !S.zone)) return 9e5 - i; if (S.morts > m0) return -9000 + S.c.x * 0.001 + i; }
+  const c = S.c; v = c.x + 0.35 * (Y - Math.min(Y, c.y)) + S.c.tenus * 330 + (S.kos - k0) * 420 + (c.brassard ? 200 : 0) + (S.fou && !S0.fou ? 150 : 0) + 0.35 * (tot / (hardi ? 160 : 84) - S0.c.x);
   if (!c.sol && c.y > Y - 30) v -= 1500;
   return v + hardi * (c.x - S0.c.x);
 }
@@ -24,7 +24,7 @@ function robot(graine, n) {
     else {
       if (t - debut >= 0.2) { const r = hasard() * 0.06; // finir le geste commencé, sauf si un autre est nettement meilleur : sinon il attend sans fin
         const suite = []; let d = t - debut; for (const [l, ...q] of plan) { if (d < l) suite.push([l - Math.max(0, d), ...q]); d -= l; } suite.push([1.4, 1]);
-        let m = valeur(S, suite, 0) + 70, garde = true; const avant = plan; for (const g of GESTES) { const v = valeur(S, g, r); if (v > m) { m = v; plan = g; garde = false; } } if (garde) { plan = suite.map((q, z) => z ? q : [q[0], q[1], avant && q[2], 0]); debut = t; } else debut = t + r; }
+        let m = valeur(S, suite, 0) + 70, garde = true; const avant = plan; const essais = hardi ? GESTES.concat(Array.from({ length: 22 }, () => Array.from({ length: 5 }, () => [0.12 + hasard() * 0.7, hasard() < 0.6 ? 1 : hasard() < 0.6 ? 0 : -1, hasard() < 0.35 ? 1 : 0, hasard() < 0.15 ? 1 : 0]))) : GESTES; for (const g of essais) { const v = valeur(S, g, r); if (v > m) { m = v; plan = g; garde = false; } } if (garde) { plan = suite.map((q, z) => z ? q : [q[0], q[1], avant && q[2], 0]); debut = t; } else debut = t + r; }
       k = touches(plan, t - debut); if (t >= debut && t - debut < DT && plan[0][2]) k.sautAppui = true;
     }
     G.pas(S, DT, k); mini = Math.min(mini, c.tenus); maxi = Math.max(maxi, c.tenus);
@@ -36,5 +36,7 @@ function robot(graine, n) {
 if (process.argv[2] === 'un') { const r = []; for (let i = 0; i < +process.argv[4]; i++) r.push(robot(1234 + i * 777, +process.argv[3])); console.log(JSON.stringify(r)); }
 else {
   const { execFile } = require('child_process'), parties = +(process.argv[2] || 5);
-  Promise.all(G.NIVEAUX.map((N, n) => new Promise(f => execFile(process.execPath, [__filename, 'un', n, parties], (e, s) => { if (e) { console.log(e.message.slice(0, 900)); return f(false); } const r = JSON.parse(s), ok = r.every(p => p.ok && p.mini >= 0 && p.maxi <= 3), moy = q => (r.reduce((a, p) => a + p[q], 0) / r.length).toFixed(1); console.log(ok ? 'OK    ' : 'RATÉ  ', N.id, `${r.filter(p => p.ok).length}/${parties} · ${moy('t')} s · retours au drapeau ${moy('morts')}`, JSON.stringify(r.reduce((a, p) => { for (const c in p.chutes) a[c] = (a[c] || 0) + p.chutes[c]; return a; }, {})), r.filter(p => !p.ok).map(p => 'bloqué col ' + p.col).join(' ')); f(ok); })))).then(r => process.exit(r.every(Boolean) ? 0 : 1));
+  // trois programmes à la fois au maximum : six à la fois ont coïncidé avec un blocage du Mac
+  const file = [0, 1, 2].map(() => Promise.resolve());
+  Promise.all(G.NIVEAUX.map((N, n) => file[n % 3] = file[n % 3].then(() => new Promise(f => execFile(process.execPath, [__filename, 'un', n, parties], (e, s) => { if (e) { console.log(e.message.slice(0, 900)); return f(false); } const r = JSON.parse(s), ok = r.every(p => p.ok && p.mini >= 0 && p.maxi <= 3), moy = q => (r.reduce((a, p) => a + p[q], 0) / r.length).toFixed(1); console.log(ok ? 'OK    ' : 'RATÉ  ', N.id, `${r.filter(p => p.ok).length}/${parties} · ${moy('t')} s · retours au drapeau ${moy('morts')}`, JSON.stringify(r.reduce((a, p) => { for (const c in p.chutes) a[c] = (a[c] || 0) + p.chutes[c]; return a; }, {})), r.filter(p => !p.ok).map(p => 'bloqué col ' + p.col).join(' ')); f(ok); }))))).then(r => process.exit(r.every(Boolean) ? 0 : 1));
 }

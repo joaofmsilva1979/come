@@ -57,7 +57,7 @@
       filets: [8, 27, 44, 71, 88.5, 100, 127, 133], drapeaux: [28, 45, 72, 99, 126], ressorts: [],
       medailles: [['l', 5, 3, 7.4], ['l', 31, 2, 6.4], ['l', 34, 2, 5.4], ['l', 37, 2, 4.4], ['a', 60, 9, 4], ['a', 81, 6, 6], ['a', 91, 6, 5.6], ['l', 136, 4, 7.4]],
       mamie: [58.6, 'eau'] },
-    { id: '3-1', nom: 'Madrid', decor: 'madrid', nouveau: 'Canons à ballons, barres et gants géants !', fou: ['geant', 87.5], fin: 160, but: 154, gardien: 'papa', secrets: 3,
+    { id: '3-1', nom: 'Madrid', decor: 'madrid', nouveau: 'Canons à ballons, barres et gants géants !', fou: ['geant', 89], fin: 160, but: 154, gardien: 'papa', secrets: 3,
       trous: [[48, 49], [60, 64], [68, 72], [112, 121]],
       bati(met, mur) { mur(20, 20, 7, 8, T.BRIQUE); met(31, 6, T.VIDEE); met(37, 5, T.SECRET); met(81, 5, T.SECRET); mur(92, 92, 7, 8, T.BRIQUE); met(98, 6, T.VIDEE); met(103, 6, T.VIDEE); met(109, 5, T.SECRET); mur(124, 124, 7, 8, T.BRIQUE); mur(158, 159, 0, 8, T.BRIQUE); },
       contenu: { '5,37': 'balles', '5,81': 'or', '5,109': 'brassard' }, or: null,

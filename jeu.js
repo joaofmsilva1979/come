@@ -369,7 +369,7 @@ function come() {
   if (S.fou && S.fou.type === 'turbo') for (let i = 3; i > 0; i--) { ctx.globalAlpha = 0.16 * (4 - i); pose(heros, p, c.x - c.dir * i * 34, c.y + 3, 0.5, c.dir < 0); ctx.globalAlpha = 1; }
   ctx.save(); ctx.translate(c.x, c.y + 3); ctx.scale(gr * (1 - et * 0.7), gr * (1 + et)); poseHeros(p, 0, 0, 0.5, c.dir < 0); ctx.restore();
   // jongle automatique : chaque ballon suit la même cloche, décalée des autres
-  for (let i = 0; i < c.tenus && !S.fini; i++) { const f = (S.t / PERIODE + i / c.tenus) % 1; ballon(c.x + c.dir * (44 + i * 5), c.y - 40 - 4 * f * (1 - f) * (c.tenus > 1 ? 145 : 95), 16, S.t * 5 + i); }
+  for (let i = 0; i < c.tenus && !S.fini; i++) { const f = (S.t / PERIODE + i / c.tenus) % 1; ballon(c.x + c.dir * (44 + i * 5 + (gr > 1 ? 44 : 0)), c.y - 40 - 4 * f * (1 - f) * (c.tenus > 1 ? 145 : 95), 16, S.t * 5 + i); }
 }
 function interfaceJeu() {
   for (let i = 0; i < BMAX; i++) { const x = SL + 50 + i * 54; if (i < S.c.tenus) ballon(x, 52, 22); else { ctx.strokeStyle = 'rgba(29,16,38,.65)'; ctx.setLineDash([7, 6]); ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, 52, 20, 0, 7); ctx.stroke(); ctx.setLineDash([]); } }
@@ -402,7 +402,7 @@ function dessiner(dt) {
   for (const e of effets) { e.t -= dt; if (e.texte) { e.y -= 60 * dt; texte(e.texte, e.x, e.y, 32, JAUNE); } else { e.x += e.vx * dt; e.y += e.vy * dt; e.vy += 700 * dt; ctx.fillStyle = e.coul; ctx.fillRect(e.x - 5, e.y - 5, 10, 10); } }
   effets = effets.filter(e => e.t > 0);
   if (dialogue.length) { const q = dialogue[0]; paroles(q); q.t -= dt; if (q.t <= 0) dialogue.shift(); }
-  if (S.graine && !S.graine.pris && !S.zone) { const q = S.graine, y = q.y + Math.sin(S.t * 3) * 9; ctx.globalAlpha = 0.45; etoile(q.x, y, 54 + Math.sin(S.t * 7) * 8, '#ff8af0'); ctx.globalAlpha = 1; ctx.save(); ctx.translate(q.x, y); ctx.rotate(S.t); etoile(0, 0, 36, ENCRE); etoile(0, 0, 29, `hsl(${S.t * 160 % 360} 95% 62%)`); ctx.restore(); }
+  if (S.graine && !S.graine.pris && !S.zone) { const q = S.graine, y = q.y + Math.sin(S.t * 3) * 9; ctx.beginPath(); ctx.arc(q.x, y, 52 + Math.sin(S.t * 7) * 4, 0, 7); ctx.fillStyle = 'rgba(29,16,38,.82)'; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.save(); ctx.translate(q.x, y); ctx.rotate(S.t); etoile(0, 0, 42, '#fff'); etoile(0, 0, 34, `hsl(${S.t * 160 % 360} 95% 62%)`); ctx.restore(); }
   ctx.restore();
   if (S.fou && S.fou.type === 'ombres') { const x = c.x - S.camX, y = c.y - 70, r = 330 + Math.sin(S.t * 3) * 14, z = ctx.createRadialGradient(x, y, r * 0.55, x, y, r); z.addColorStop(0, 'rgba(8,8,30,0)'); z.addColorStop(1, 'rgba(8,8,30,.93)'); ctx.fillStyle = z; ctx.fillRect(0, 0, W, H); }
   if (S.fou && S.fou.type === 'lune') { ctx.fillStyle = 'rgba(40,20,110,.28)'; ctx.fillRect(0, 0, W, H); }
