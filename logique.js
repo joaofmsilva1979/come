@@ -5,27 +5,29 @@
   // réglages de Super Colette Bros, sauf sautCoupe : un appui bref doit suffire à passer un plot
   const PHYS = { vitesse: 310, accelSol: 2200, accelAir: 1500, frein: 2600, gravite: 2100, saut: 1020, sautCoupe: 640, chuteMax: 1200, coyote: 0.1, tampon: 0.16, ressort: 1500 };
   const CAVE = 196, CAVE_FIN = 222, SORTIE = 219, RETOUR = 111, BUT_H = 190, BUTS = 3;   // vestiaires secrets : plus loin sur la carte du stade
-  // trois marches qui montent, un trou de deux colonnes, trois qui descendent
-  const marches = (mur, c) => [1, 2, 3].forEach((h, i) => { mur(c + i, c + i, SOL - h, 8, T.BRIQUE); mur(c + 7 - i, c + 7 - i, SOL - h, 8, T.BRIQUE); });
-  // Peu de monde à la fois : deux joueurs et un cas particulier par niveau. Méchant : [type, personnage, colonne, patrouille]
+  // Chaque niveau a son propre jeu : `nouveau` dit ce qu'on n'a pas encore vu. Méchant : [type, personnage, colonne, patrouille, étage]
+  // mobiles : bus [de, a, vitesse, largeur, nombre] · nacelle/bateau [colonne, étage, largeur, amplitude x, amplitude y, période, décalage] · tombe [colonne, étage, largeur]
+  // pieges : jet [colonne, période, durée, décalage] · mur [colonne, décalage] · canon [colonne, sens, période, décalage] · barre [colonne, étage, boules, vitesse, angle] · gant [colonne]
   const NIVEAUX = [
-    { id: '1-1', nom: 'La route du stade', decor: 'route', fin: 100, mat: 94, secrets: 3, toit: [73, 79],
-      trous: [[32, 33], [63, 65]],
-      bati(met, mur) { met(13, 8, T.PLOT); mur(26, 28, 5, 5, T.BRIQUE); met(27, 5, T.CAISSE); met(45, 5, T.SECRET); mur(52, 54, 6, 6, T.BRIQUE); met(53, 6, T.CAISSE); met(57, 5, T.SECRET); met(57, 8, T.HAIE); mur(73, 79, 3, 3, T.BRIQUE); [1, 2, 3, 4].forEach((h, i) => mur(86 + i, 86 + i, SOL - h, 8, T.BRIQUE)); },
-      contenu: { '6,53': 'brassard', '5,57': 'balles' }, or: 76,
-      mechants: [['joueur', 'jim', 21, 18, 25], ['joueur', 'michael', 41, 38, 46], ['joueur', 'jim', 77, 74, 81]],
-      filets: [9, 30, 36, 50, 68, 83], drapeaux: [48], ressorts: [71],
-      medailles: [['l', 5, 3, 7.4], ['a', 31, 4, 6.4], ['l', 52, 3, 5], ['a', 62, 5, 6.4], ['l', 73, 7, 2], ['l', 74, 4, 7.4]],
-      mamie: [16, 'eau'] },
-    { id: '1-2', nom: 'Le parvis', decor: 'parvis', fin: 134, but: 128, gardien: 'maman', secrets: 4, toit: [49, 55],
-      trous: [[26, 27], [62, 64], [88, 89]],
-      bati(met, mur) { met(21, 8, T.PLOT); mur(31, 33, 5, 5, T.BRIQUE); met(32, 5, T.CAISSE); mur(49, 55, 3, 3, T.BRIQUE); met(57, 5, T.SECRET); mur(68, 74, 0, 5, T.BRIQUE); mur(68, 74, 2, 4, T.FAUX); met(81, 5, T.SECRET); [1, 2, 3].forEach((h, i) => { mur(85 + i, 85 + i, SOL - h, 8, T.BRIQUE); mur(92 - i, 92 - i, SOL - h, 8, T.BRIQUE); }); met(104, 8, T.HAIE); mur(132, 133, 0, 8, T.BRIQUE); },
-      contenu: { '5,81': 'brassard', '5,57': 'balles' }, or: 52,
-      mechants: [['joueur', 'simon', 16, 13, 20], ['arbitre', 'dwight', 39], ['joueur', 'simon', 53, 50, 57], ['costaud', 'chino', 71, 69, 73], ['joueur', 'simon', 98, 95, 102], ['arbitre', 'dwight', 110]],
-      filets: [8, 29, 36, 45, 60, 77, 94, 106], drapeaux: [43, 79, 105], ressorts: [47, 66],
-      medailles: [['l', 5, 3, 7.4], ['a', 25, 4, 6.4], ['l', 49, 7, 2], ['a', 61, 5, 6.4], ['l', 68, 7, 3.4], ['l', 86, 6, 4.4]],
-      mamie: [83, 'meche'] },
-    { id: '1-3', nom: 'Le stade', decor: 'stade', fin: 190, but: 184, gardien: 'papa', secrets: 6, toit: [154, 160], vestiaires: true,
+    { id: '1-1', nom: 'La route du stade', decor: 'route', nouveau: 'Saute de bus en bus !', fin: 118, mat: 112, secrets: 3, toit: [70, 76], vide: 'route', fou: ['pluie', 48.5],
+      trous: [[31, 43], [84, 97]],
+      bati(met, mur) { met(13, 8, T.PLOT); mur(17, 19, 5, 5, T.BRIQUE); met(18, 5, T.CAISSE); met(56, 5, T.SECRET); mur(58, 60, 6, 6, T.BRIQUE); met(59, 6, T.CAISSE); met(64, 5, T.SECRET); mur(70, 76, 3, 3, T.BRIQUE); [1, 2, 3, 4].forEach((h, i) => mur(104 + i, 104 + i, SOL - h, 8, T.BRIQUE)); },
+      contenu: { '6,59': 'brassard', '5,64': 'balles' }, or: 73,
+      mobiles: [['bus', 31, 43, 120, 300, 3], ['bus', 84, 97, -165, 230, 3]], pieges: [],
+      mechants: [['joueur', 'jim', 23, 21, 26], ['joueur', 'michael', 52, 49, 55], ['joueur', 'jim', 73, 70, 77]],
+      filets: [9, 45, 62, 80, 100], drapeaux: [47, 81, 99], ressorts: [68],
+      medailles: [['l', 5, 3, 7.4], ['l', 32, 11, 6], ['l', 58, 3, 5], ['l', 70, 7, 2], ['a', 85, 12, 6]],
+      mamie: [28, 'eau'] },
+    { id: '1-2', nom: 'Le parvis', decor: 'parvis', nouveau: 'Monte dans les nacelles, cours sur les toits !', fou: ['lune', 91.5], fin: 134, but: 128, gardien: 'maman', secrets: 3,
+      trous: [[24, 45], [71, 84], [101, 109]],
+      bati(met, mur) { mur(29, 32, 4, 4, T.BRIQUE); mur(39, 41, 4, 4, T.BRIQUE); met(52, 5, T.SECRET); mur(66, 70, 3, 8, T.BRIQUE); mur(73, 75, 4, 4, T.BRIQUE); mur(78, 81, 5, 5, T.BRIQUE); met(90, 5, T.SECRET); met(97, 5, T.CAISSE); met(113, 5, T.SECRET); mur(132, 133, 0, 8, T.BRIQUE); },
+      contenu: { '5,52': 'brassard', '5,90': 'balles' }, or: 69,
+      mobiles: [['nacelle', 26, 6, 150, 0, 2.5, 5, 0], ['tombe', 35.5, 4, 150], ['nacelle', 44, 6, 150, 0, 2.5, 5, 2.5], ['nacelle', 64, 5.7, 130, 0, 3, 5.5, 0], ['nacelle', 105, 8.6, 170, 2.6, 0, 4.6, 0]], pieges: [],
+      mechants: [['joueur', 'simon', 15, 12, 18], ['arbitre', 'dwight', 58], ['joueur', 'simon', 80, 78, 81, 5], ['costaud', 'chino', 95, 92, 98], ['joueur', 'simon', 115, 113, 117]],
+      filets: [8, 21, 47, 61, 87, 111, 119], drapeaux: [22, 48, 86, 99, 111.8], ressorts: [],
+      medailles: [['l', 5, 3, 7.4], ['v', 25.5, 5, 3.4], ['l', 29, 4, 3], ['l', 39, 3, 3], ['v', 63.5, 5, 2.4], ['l', 66, 4, 2], ['l', 73, 3, 3], ['a', 102, 7, 6]],
+      mamie: [89, 'meche'] },
+    { id: '1-3', nom: 'Le stade', decor: 'stade', nouveau: 'Attends que le fumigène s’éteigne !', fou: ['ombres', 90.5], fin: 190, but: 184, gardien: 'papa', secrets: 6, toit: [154, 160], vestiaires: true,
       trous: [[29, 30], [49, 51], [88, 89], [103, 104], [118, 121], [136, 137]],
       bati(met, mur) {
         met(10, 8, T.PLOT); met(14, 8, T.HAIE); mur(34, 36, 5, 5, T.BRIQUE); met(35, 5, T.CAISSE); mur(53, 55, 6, 6, T.BRIQUE); met(62, 5, T.SECRET);
@@ -38,37 +40,44 @@
         mur(CAVE, CAVE_FIN, 0, 1, T.BRIQUE); mur(CAVE, CAVE, 2, 8, T.BRIQUE); mur(CAVE_FIN, CAVE_FIN, 2, 8, T.BRIQUE); met(208, 4, T.CAISSE); met(212, 5, T.CAISSE); mur(204, 205, 7, 8, T.BRIQUE);
       },
       contenu: { '5,62': 'balles', '5,100': 'brassard', '5,101': 'balles', '5,126': 'brassard', '5,130': 'or', '4,208': 'or' }, or: 157,
+      mobiles: [], pieges: [['jet', 18.5, 2.6, 1.1, 0], ['jet', 64, 2.4, 1.1, 0], ['jet', 80.5, 2.4, 1.1, 1], ['jet', 106, 2.6, 1.2, 0], ['jet', 143, 2.4, 1.1, 0], ['jet', 171.5, 2.6, 1.1, 0], ['jet', 174, 2.6, 1.1, 1.3]],
       mechants: [['joueur', 'mbappe', 24, 20, 28], ['joueur', 'lamine', 40, 37, 45], ['joueur', 'mbappe', 58, 53, 61], ['costaud', 'ronaldo', 73, 71, 75], ['joueur', 'lamine', 94, 91, 98], ['arbitre', 'joao', 114], ['rapide', 'mbappe', 126, 123, 129], ['rapide', 'lamine', 149, 146, 151], ['arbitre', 'joao', 169], ['joueur', 'lamine', 210, 206, 215]],
       filets: [17, 32, 43, 57, 66, 79, 92, 107, 116, 131, 142, 152.6, 165, 200], drapeaux: [46, 78, 112, 141, 167], ressorts: [68, 151],
       // la colonne de médailles qui descend dans le trou est l'indice du passage
       medailles: [['l', 5, 3, 7.4], ['a', 28, 5, 7], ['a', 48, 5, 6.8], ['l', 53, 3, 5], ['l', 70, 7, 3.4], ['a', 87, 4, 6], ['v', 103.5, 4, 6.4], ['a', 117, 6, 6], ['l', 134, 6, 4.4], ['l', 154, 7, 2], ['l', 155, 5, 7.4], ['l', 198, 5, 7.4], ['l', 204, 2, 5.6], ['l', 206, 8, 7.4], ['l', 206, 6, 2.6]],
-      mamie: [144, 'bisou'] },
-    { id: '2-1', nom: 'Barcelone', decor: 'barcelone', fin: 150, but: 144, gardien: 'maman', secrets: 4, toit: [66, 72],
-      trous: [[31, 32], [49, 51], [97, 99], [110, 111]],
-      bati(met, mur) { met(12, 8, T.HAIE); mur(26, 28, 5, 5, T.BRIQUE); met(27, 5, T.CAISSE); mur(35, 37, 6, 6, T.BRIQUE); mur(40, 43, 4, 4, T.BRIQUE); met(41, 4, T.CAISSE); met(54, 5, T.SECRET); mur(66, 72, 3, 3, T.BRIQUE); mur(82, 88, 0, 5, T.BRIQUE); mur(82, 88, 2, 4, T.FAUX); met(102, 5, T.SECRET); marches(mur, 107); mur(148, 149, 0, 8, T.BRIQUE); },
-      contenu: { '5,54': 'balles', '4,41': 'brassard' }, or: 69,
-      mechants: [['joueur', 'lamine', 19, 16, 23], ['joueur', 'simon', 42, 39, 46], ['arbitre', 'dwight', 58], ['joueur', 'lamine', 70, 67, 74], ['costaud', 'chino', 85, 83, 87], ['rapide', 'lamine', 120, 117, 123]],
-      filets: [8, 34, 47, 61, 78, 93, 104, 116, 125, 133], drapeaux: [48, 76, 91, 127], ressorts: [64, 80],
-      medailles: [['l', 5, 3, 7.4], ['a', 30, 4, 6.4], ['l', 35, 3, 5], ['l', 40, 4, 3], ['a', 48, 5, 6.6], ['l', 66, 7, 2], ['l', 82, 7, 3.4], ['a', 96, 5, 6.6], ['l', 108, 6, 4.4], ['l', 128, 5, 7.4]],
-      mamie: [95, 'eau'] },
-    { id: '3-1', nom: 'Madrid', decor: 'madrid', fin: 160, but: 154, gardien: 'papa', secrets: 4, toit: [74, 80],
-      // la nouveauté : de longs vols au trampoline par-dessus de grands trous
-      trous: [[30, 33], [62, 65], [103, 105], [125, 126]],
-      bati(met, mur) { met(10, 8, T.HAIE); mur(38, 40, 5, 5, T.BRIQUE); met(39, 5, T.CAISSE); met(52, 5, T.SECRET); mur(74, 80, 3, 3, T.BRIQUE); mur(92, 98, 0, 5, T.BRIQUE); mur(92, 98, 2, 4, T.FAUX); met(108, 5, T.SECRET); marches(mur, 122); mur(158, 159, 0, 8, T.BRIQUE); },
-      contenu: { '5,52': 'balles', '5,108': 'brassard' }, or: 77,
-      mechants: [['joueur', 'mbappe', 18, 15, 22], ['joueur', 'michael', 44, 41, 48], ['arbitre', 'joao', 55], ['joueur', 'mbappe', 77, 74, 81], ['costaud', 'ronaldo', 95, 93, 97], ['rapide', 'mbappe', 113, 110, 116], ['arbitre', 'joao', 134]],
-      filets: [7, 25, 36, 50, 58, 69, 88, 101, 118, 131, 141], drapeaux: [49, 68, 84, 119, 138], ressorts: [28, 60, 72, 90],
-      medailles: [['l', 4, 3, 7.4], ['a', 29, 6, 3.6], ['l', 38, 3, 4], ['a', 61, 6, 3.6], ['l', 74, 7, 2], ['l', 92, 7, 3.4], ['a', 102, 5, 6.6], ['l', 123, 6, 4.4], ['l', 143, 5, 7.4]],
+      mamie: [144.6, 'bisou'] },
+    { id: '2-1', nom: 'Barcelone', decor: 'barcelone', nouveau: 'Ça s’écroule : ne t’arrête pas !', fou: ['turbo', 101], fin: 150, but: 144, gardien: 'maman', secrets: 3,
+      trous: [[29, 42], [80, 87], [90, 97]],
+      // la pyramide humaine de la ville, en briques
+      bati(met, mur) { met(47, 5, T.SECRET); [0, 1, 2, 3, 4].forEach(h => mur(60 + h, 68 - h, 8 - h, 8 - h, T.BRIQUE)); met(102, 5, T.SECRET); met(111, 5, T.SECRET); mur(148, 149, 0, 8, T.BRIQUE); },
+      contenu: { '5,47': 'balles', '5,111': 'brassard' }, or: 64,
+      mobiles: [['tombe', 31.5, 8, 140], ['tombe', 34.5, 7, 140], ['tombe', 37.5, 6, 140], ['tombe', 40.5, 7.4, 140], ['tombe', 82, 8, 140], ['tombe', 85.3, 6.8, 140], ['tombe', 92, 7.4, 130], ['tombe', 95.3, 6.2, 130]],
+      pieges: [['mur', 13, 0], ['mur', 49.5, 0], ['mur', 53, 0.8], ['mur', 56.5, 1.6], ['mur', 114, 0], ['mur', 130.5, 0]],
+      mechants: [['joueur', 'lamine', 22, 19, 26], ['arbitre', 'dwight', 75], ['rapide', 'lamine', 106, 103, 109], ['costaud', 'chino', 121, 118, 124]],
+      filets: [8, 27, 44, 71, 88.5, 100, 127, 133], drapeaux: [28, 45, 72, 99, 126], ressorts: [],
+      medailles: [['l', 5, 3, 7.4], ['l', 31, 2, 6.4], ['l', 34, 2, 5.4], ['l', 37, 2, 4.4], ['a', 60, 9, 4], ['a', 81, 6, 6], ['a', 91, 6, 5.6], ['l', 136, 4, 7.4]],
+      mamie: [58.6, 'eau'] },
+    { id: '3-1', nom: 'Madrid', decor: 'madrid', nouveau: 'Canons à ballons, barres et gants géants !', fou: ['geant', 87.5], fin: 160, but: 154, gardien: 'papa', secrets: 3,
+      trous: [[48, 49], [60, 64], [68, 72], [112, 121]],
+      bati(met, mur) { mur(20, 20, 7, 8, T.BRIQUE); met(31, 6, T.VIDEE); met(37, 5, T.SECRET); met(81, 5, T.SECRET); mur(92, 92, 7, 8, T.BRIQUE); met(98, 6, T.VIDEE); met(103, 6, T.VIDEE); met(109, 5, T.SECRET); mur(124, 124, 7, 8, T.BRIQUE); mur(158, 159, 0, 8, T.BRIQUE); },
+      contenu: { '5,37': 'balles', '5,81': 'or', '5,109': 'brassard' }, or: null,
+      mobiles: [['nacelle', 116.5, 8.4, 180, 2.6, 0, 4.6, 0]],
+      pieges: [['canon', 20, -1, 2.6, 0], ['barre', 31, 6, 4, 1.7, 0], ['gant', 42], ['gant', 46], ['gant', 52], ['canon', 92, -1, 2.3, 0], ['barre', 98, 6, 4, 1.8, 0], ['barre', 103, 6, 4, -1.8, 1.5], ['canon', 124, -1, 3, 0], ['gant', 138]],
+      mechants: [['joueur', 'mbappe', 26, 24, 28], ['costaud', 'ronaldo', 80, 78, 83], ['arbitre', 'joao', 133]],
+      filets: [7, 23, 39, 55, 75, 95, 107, 127, 141], drapeaux: [23.8, 40, 56, 76, 106, 128], ressorts: [58, 66],
+      medailles: [['l', 4, 3, 7.4], ['l', 41, 6, 7.4], ['a', 59, 6, 4], ['a', 67, 6, 4], ['a', 113, 8, 6], ['l', 143, 4, 7.4]],
       mamie: [86, 'meche'] },
     // finale : papa et maman se relaient dans le but
-    { id: '4-1', nom: 'Lisbonne, la finale', decor: 'lisbonne', fin: 176, but: 170, gardien: 'papa', duo: true, dernier: true, secrets: 5, toit: [132, 138],
-      trous: [[31, 32], [48, 50], [84, 87], [112, 113], [144, 146]],
-      bati(met, mur) { met(10, 8, T.PLOT); met(14, 8, T.HAIE); mur(35, 37, 5, 5, T.BRIQUE); met(36, 5, T.CAISSE); met(54, 5, T.SECRET); mur(60, 66, 0, 5, T.BRIQUE); mur(60, 66, 2, 4, T.FAUX); mur(92, 94, 6, 6, T.BRIQUE); met(93, 6, T.CAISSE); marches(mur, 109); met(119, 5, T.SECRET); mur(132, 138, 3, 3, T.BRIQUE); met(149, 5, T.SECRET); mur(174, 175, 0, 8, T.BRIQUE); },
-      contenu: { '5,54': 'balles', '6,93': 'brassard', '5,119': 'balles', '5,149': 'or' }, or: 135,
-      mechants: [['joueur', 'jim', 22, 18, 26], ['arbitre', 'dwight', 43], ['costaud', 'wick', 63, 61, 65], ['rapide', 'ronaldo', 76, 73, 79], ['joueur', 'jim', 97, 95, 101], ['arbitre', 'joao', 122], ['joueur', 'jim', 135, 132, 139], ['rapide', 'ronaldo', 153, 150, 156]],
-      filets: [8, 28, 38, 52, 56, 71, 90, 106, 118, 127, 141, 148, 159], drapeaux: [46, 69, 103, 129, 158], ressorts: [58, 82, 130],
-      medailles: [['l', 5, 3, 7.4], ['a', 30, 4, 6.4], ['a', 47, 5, 6.6], ['l', 60, 7, 3.4], ['a', 83, 6, 3.6], ['l', 92, 3, 5], ['l', 110, 6, 4.4], ['l', 132, 7, 2], ['a', 143, 5, 6.6], ['l', 160, 5, 7.4]],
-      mamie: [105, 'bisou'] },
+    { id: '4-1', nom: 'Lisbonne, la finale', decor: 'lisbonne', nouveau: 'Ça glisse, ça flotte… et ça roule derrière toi !', fin: 186, but: 180, gardien: 'papa', duo: true, dernier: true, secrets: 3, vide: 'eau', glisse: [[7, 31]],
+      trous: [[19, 20], [36, 58], [95, 96], [106, 107], [138, 148]],
+      bati(met, mur) { met(13, 8, T.PLOT); met(63, 5, T.SECRET); met(83, 8, T.HAIE); met(89, 8, T.PLOT); mur(101, 102, 8, 8, T.BRIQUE); met(117, 5, T.SECRET); met(133, 6, T.VIDEE); met(153, 5, T.SECRET); mur(184, 185, 0, 8, T.BRIQUE); },
+      contenu: { '5,63': 'balles', '5,117': 'brassard', '5,153': 'or' }, or: null, poursuite: [76, 113, 250],
+      mobiles: [['bateau', 39.5, 8.7, 180, 1.3, 0, 4, 0], ['bateau', 45, 8.7, 170, 1.4, 0, 3.6, 1], ['bateau', 50.5, 8.7, 170, 1.4, 0, 4.2, 2], ['bateau', 55.8, 8.7, 170, 1.2, 0, 3.8, 0], ['nacelle', 140, 6.4, 150, 0, 2, 4.6, 0], ['tombe', 143.5, 5.4, 140], ['nacelle', 147, 6.4, 150, 0, 2, 4.6, 2.3]],
+      pieges: [['jet', 121, 2.4, 1.1, 0], ['gant', 126], ['barre', 133, 6, 4, 1.8, 0], ['mur', 162, 0]],
+      mechants: [['joueur', 'jim', 26, 23, 29], ['costaud', 'wick', 68, 65, 71], ['rapide', 'ronaldo', 156, 153, 159]],
+      filets: [5, 33, 61, 73, 115, 129, 151, 166], drapeaux: [34, 60, 74, 114, 136, 150, 165], ressorts: [],
+      medailles: [['l', 8, 4, 7.4], ['l', 38, 3, 6], ['l', 44, 3, 6], ['l', 50, 3, 6], ['l', 78, 4, 7.4], ['l', 85, 3, 7.4], ['a', 93, 5, 6.4], ['a', 104, 5, 6.4], ['v', 143, 3, 2], ['l', 168, 3, 7.4]],
+      mamie: [118.6, 'bisou'] },
   ];
   for (const N of NIVEAUX) { N.butX = N.but ? N.but * TILE : 1e9; N.surface = N.but ? N.butX - 300 : N.fin * TILE - 40; N.finale = N.but ? N.surface - 260 : 1e9; }
   const DIMS = { joueur: [50, 112, 1], rapide: [50, 112, 1], costaud: [58, 128, 2], arbitre: [50, 112, 1] };
@@ -84,18 +93,32 @@
     for (const [f, c, n, r] of N.medailles) for (let i = 0; i < n; i++) m.push(f === 'v' ? [c, r + i] : [c + i, f === 'a' ? r - Math.sin(Math.PI * (i + 0.5) / n) * 1.6 : r]);
     return m.map(([c, r]) => ({ x: c * TILE + 32, y: r * TILE + 32, pris: false }));
   }
+  function creerMobile([type, a, b, ...q]) {
+    if (type === 'bus') { const [v, w, n] = q, span = (b - a + 1) * TILE + w + 40; return Array.from({ length: n }, (_, i) => ({ type, x0: a * TILE - w / 2 - 20, x: -999, y: Y + 8, w, v, span, ph: i * span / n, i })); }
+    if (type === 'tombe') return [{ type, x: a * TILE + 32, y0: b * TILE, y: b * TILE, w: q[0], tt: 0, vy: 0 }];
+    const [w, ax, ay, per, ph] = q; return [{ type, x0: a * TILE + 32, y0: b * TILE, x: a * TILE + 32, y: b * TILE, w, ax: ax * TILE, ay: ay * TILE, per, ph }];
+  }
+  function creerPiege([type, col, a, b, c, d]) {
+    const x = col * TILE + 32;
+    if (type === 'jet') return { type, x, per: a, dur: b, ph: c, on: false, alerte: false };
+    if (type === 'mur') return { type, x, y: Y, w: 124, ph: a };
+    if (type === 'canon') return { type, x, y: Y - 42, dir: a, per: b, ph: c, n: 0, recul: 0 };
+    if (type === 'barre') return { type, x, y: a * TILE + 32, n: b, v: c, ph: d, ang: d };
+    return { type, x, y: 2.6 * TILE, haut: 2.6 * TILE, etat: 0, t: 0 };   // gant
+  }
   // garde : ce que le joueur emporte d'un niveau au suivant
   function nouvelle(n = 0, garde = {}) {
     const N = NIVEAUX[n];
     return {
       n, N, t: 0, tuiles: carte(N), ev: [], score: garde.score || 0, fini: false, finT: 0, camX: 0, reprise: 3 * TILE, zone: 0, pieces: garde.pieces || 0, secrets: new Set(), combo: 0, comboT: 0,
-      c: { x: 3 * TILE, y: Y, w: 50, h: 116, vx: 0, vy: 0, dir: 1, sol: true, coyote: 0, tampon: 0, invuln: 0, tenus: Math.max(1, garde.tenus || 0), geste: null, gesteT: 0, dist: 0, tirT: 0, or: 0, brassard: false, propulse: false },
-      balles: [], bonus: [{ type: 'or', x: N.or * TILE + 32, y: 3 * TILE - 24, vx: 0, vy: 0, t: 1 }], ondes: [], morts: 0, tirs: 0, repris: 0, kos: 0,
+      c: { x: 3 * TILE, y: Y, w: 50, h: 116, vx: 0, vy: 0, dir: 1, sol: true, coyote: 0, tampon: 0, invuln: 0, tenus: Math.max(1, garde.tenus || 0), geste: null, gesteT: 0, dist: 0, tirT: 0, or: 0, brassard: false, propulse: false, sup: null },
+      balles: [], bonus: N.or ? [{ type: 'or', x: N.or * TILE + 32, y: 3 * TILE - 24, vx: 0, vy: 0, t: 1 }] : [], ondes: [], morts: 0, tirs: 0, repris: 0, kos: 0,
       medailles: medailles(N), ressorts: N.ressorts.map(c => ({ x: c * TILE + 32, t: 0 })),
       filets: N.filets.map(c => ({ x: c * TILE + 32, y: Y - 74, pret: true, t: 0 })),
       drapeaux: N.drapeaux.map(c => ({ x: c * TILE + 32, pris: false })),
       mamie: { x: N.mamie[0] * TILE + 32, geste: N.mamie[1], vu: false, t: 0 },
-      mechants: N.mechants.map(([type, qui, c, a = c, b = c]) => { const [w, h, pv] = DIMS[type]; return { type, qui, x: c * TILE + 32, y: Y, a: a * TILE + 32, b: b * TILE + 32, w, h, pv, dir: -1, mort: false, t: 0, choc: 0, charge: false, att: 1.2 }; }),
+      mechants: N.mechants.map(([type, qui, c, a = c, b = c, r = SOL]) => { const [w, h, pv] = DIMS[type]; return { type, qui, x: c * TILE + 32, y: r * TILE, a: a * TILE + 32, b: b * TILE + 32, w, h, pv, dir: -1, mort: false, t: 0, choc: 0, charge: false, att: 1.2 }; }),
+      mobiles: N.mobiles.flatMap(creerMobile), pieges: N.pieges.map(creerPiege), obus: [], fou: null, graine: N.fou ? { type: N.fou[0], x: N.fou[1] * TILE + 32, y: Y - 150, pris: false } : null, boule: null, bouleFaite: false,
       gardien: { x: N.butX - 26, y: Y, w: 62, h: 128, vy: 0, att: 1.6, buts: 0, tirs: 0, seance: false, averti: false, joie: 0, battu: 0 },
     };
   }
@@ -165,12 +188,13 @@
   }
   function renaitre(S) {
     const c = S.c;
-    c.x = S.reprise; c.y = Y; c.vx = c.vy = 0; c.sol = true; c.propulse = false; c.invuln = 2; c.tenus = Math.max(1, c.tenus); c.dir = 1; S.zone = 0; S.ondes = [];
+    c.x = S.reprise; c.y = Y; c.vx = c.vy = 0; c.sol = true; c.sup = null; c.propulse = false; c.invuln = 2; S.obus = []; if (S.fou) { S.fou = null; S.graine.pris = false; } if (S.boule || c.x < (S.N.poursuite || [0])[0] * TILE) { S.boule = null; S.bouleFaite = false; } c.tenus = Math.max(1, c.tenus); c.dir = 1; S.zone = 0; S.ondes = [];
     geste(c, 'assis', 0.7); S.morts++; S.ev.push(['reprise', c.x, c.y]);
   }
   function toucher(S, m) {
     const c = S.c;
-    if (c.or > 0 || c.invuln > 0) return;
+    if (S.fou && S.fou.type === 'geant') { if (S.pieges.includes(m)) { S.pieges.splice(S.pieges.indexOf(m), 1); S.score += 100; S.ev.push(['casse', m.x, Y - 90]); } return; }
+    if (c.or > 0 || c.invuln > 0 || (S.fou && S.fou.type === 'turbo')) return;
     if (c.brassard) { c.brassard = false; S.ev.push(['brassardPerdu', c.x, c.y - 60]); }
     else if (!c.tenus) { renaitre(S); return; }
     else { c.tenus--; S.ev.push(['aie', c.x, c.y - 60]); }
@@ -196,6 +220,70 @@
     m.x += m.dir * (m.charge ? m.type === 'rapide' ? 225 : 175 : 80) * dt;
     if (m.x < m.a) { m.x = m.a; m.dir = 1; } if (m.x > m.b) { m.x = m.b; m.dir = -1; }
   }
+  function mobiles(S, dt) {
+    const c = S.c;
+    for (const m of S.mobiles) {
+      const x = m.x, y = m.y;
+      if (m.type === 'bus') m.x = m.x0 + (((S.t * m.v + m.ph) % m.span) + m.span) % m.span;
+      else if (m.type === 'tombe') {
+        if (m.tt > 0) { m.tt += dt; if (m.tt > 0.65) { m.vy += 1500 * dt; m.y += m.vy * dt; } if (m.tt > 3.4 && c.sup !== m) { m.tt = m.vy = 0; m.y = m.y0; } }
+      } else { const a = 2 * Math.PI * (S.t + m.ph) / m.per; m.x = m.x0 + m.ax * Math.sin(a); m.y = m.y0 + m.ay * Math.cos(a); }
+      if (c.sup !== m) continue;
+      if (Math.abs(m.x - x) > 60) { c.sup = null; continue; }   // le bus repart de l'autre côté
+      const v = c.vx; bougerX(S, c, m.x - x); c.vx = v; c.y += m.y - y;
+    }
+  }
+  // on traverse une plateforme par-dessous, on se pose dessus en retombant
+  function poser(S, avant) {
+    const c = S.c; c.sup = null; if (c.vy < 0 || c.sol) return;
+    for (const m of S.mobiles) if (Math.abs(c.x - m.x) < m.w / 2 + 14 && avant <= m.y + 9 && c.y >= m.y && !(m.tt > 1.3)) {
+      c.y = m.y; c.vy = 0; c.sol = true; c.sup = m;
+      if (m.type === 'tombe' && !m.tt) { m.tt = 0.001; S.ev.push(['craque', m.x, m.y]); }
+      return;
+    }
+  }
+  function pieges(S, dt) {
+    const c = S.c, rect = (x, w, haut, bas) => Math.abs(c.x - x) < w / 2 + 15 && c.y > haut + 8 && c.y - c.h < bas - 8;
+    if (S.zone) return;
+    for (const p of S.pieges.slice()) {
+      if (p.type === 'jet') { const q = (S.t + p.ph) % p.per, on = q < p.dur; if (on && !p.on && Math.abs(c.x - p.x) < 700) S.ev.push(['jet', p.x, Y]); p.on = on; p.alerte = q > p.per - 0.5; if (on && q > 0.08 && rect(p.x, 44, Y - 300, Y)) toucher(S, p); }
+      else if (p.type === 'mur') { const u = ((S.t + p.ph) % 2.4) / 0.95; p.y = Y - (u < 1 ? 4 * u * (1 - u) * 225 : 0); if (rect(p.x, p.w, p.y - 104, p.y)) toucher(S, p); }
+      else if (p.type === 'canon') {
+        const n = Math.floor((S.t + p.ph) / p.per); p.recul -= dt;
+        if (n !== p.n) { p.n = n; const d = (c.x - p.x) * p.dir; if (d > -40 && d < 1150) { p.recul = 0.25; S.obus.push({ x: p.x + p.dir * 62, y: p.y, vx: p.dir * 270, r: 25, vie: 5 }); S.ev.push(['canon', p.x + p.dir * 50, p.y]); } }
+      } else if (p.type === 'barre') { p.ang = S.t * p.v + p.ph; for (let i = 1; i <= p.n; i++) if (rect(p.x + Math.cos(p.ang) * i * 37, 26, p.y + Math.sin(p.ang) * i * 37 - 16, p.y + Math.sin(p.ang) * i * 37 + 16)) toucher(S, p); }
+      else {
+        p.t -= dt;
+        if (p.etat === 0 && Math.abs(c.x - p.x) < 165 && c.y > p.y) { p.etat = 1; p.t = 0.16; }
+        else if (p.etat === 1 && p.t <= 0) { p.y += 1000 * dt; if (p.y >= Y) { p.y = Y; p.etat = 2; p.t = 0.7; S.ev.push(['boum', p.x, Y]); } }
+        else if (p.etat === 2 && p.t <= 0) { p.y -= 190 * dt; if (p.y <= p.haut) { p.y = p.haut; p.etat = 0; } }
+        if (rect(p.x, 104, p.y - 120, p.y)) toucher(S, p);
+      }
+    }
+    for (const o of S.obus) {
+      o.x += o.vx * dt; o.vie -= dt; if (auPixel(S, o.x + Math.sign(o.vx) * o.r, o.y)) o.vie = 0;
+      if (rect(o.x, o.r * 2 - 6, o.y - o.r, o.y + o.r)) { if (c.invuln <= 0 && c.or <= 0) o.vie = 0; toucher(S, o); }
+      const b = S.balles.find(q => q.tir && !q.fin && Math.hypot(q.x - o.x, q.y - o.y) < q.r + o.r + 8);
+      if (b && o.vie > 0) { o.vie = 0; S.score += 50; b.vx = Math.max(-420, Math.min(420, (c.x - b.x) / 0.95)); b.vy = -430; b.tir = false; b.t = 0; S.ev.push(['pan', o.x, o.y]); }
+    }
+    S.obus = S.obus.filter(o => o.vie > 0);
+    const [de, a, v] = S.N.poursuite || [];
+    if (de && !S.bouleFaite && !S.boule && c.x > de * TILE) { S.boule = { x: c.x - 620, y: Y - 92, r: 92, rot: 0 }; S.ev.push(['court', c.x, c.y]); }
+    if (S.boule) {
+      const b = S.boule; b.x = Math.max(b.x + v * dt, c.x - 760); b.rot += v * dt / b.r;
+      if (Math.abs(b.x - c.x) < b.r + 4 && c.y > Y - 150) toucher(S, b);
+      if (b.x > a * TILE) { S.boule = null; S.bouleFaite = true; S.score += 300; S.ev.push(['eclate', b.x, b.y]); }
+    }
+  }
+  // moment fou : une étoile multicolore change les règles pendant quelques secondes
+  function momentFou(S, dt) {
+    const c = S.c, q = S.graine; if (!q) return;
+    if (!q.pris && !S.zone && Math.abs(q.x - c.x) < 62 && c.y - c.h < q.y + 40 && c.y > q.y - 40) { q.pris = true; S.fou = { type: q.type, t: 11, n: 0 }; S.ev.push(['fou', c.x, c.y - 120, q.type]); }
+    if (!S.fou) return;
+    S.fou.t -= dt; S.fou.n += dt;
+    if (S.fou.type === 'pluie' && S.fou.n > 0.16) { S.fou.n = 0; const h = Math.abs(Math.sin(S.t * 91.7) * 4375.5) % 1; S.medailles.push({ x: c.x - 380 + h * 960, y: -20, vy: 250, pris: false }); }
+    if (S.fou.t <= 0 || c.x > S.N.finale - 60) { S.fou = null; S.ev.push(['finfou', c.x, c.y]); }
+  }
   function gardien(S, dt) {
     const g = S.gardien, c = S.c; g.joie -= dt; g.battu -= dt;
     if (!S.N.but || c.x < S.N.surface - 700 || S.zone) return;
@@ -206,18 +294,20 @@
   function pas(S, dt, k) {
     const c = S.c; S.t += dt; S.comboT -= dt;
     if (S.fini) { S.finT += dt; k = {}; }
+    mobiles(S, dt);
+    const glisse = c.sol && !c.sup && c.y >= Y - 1 && (S.N.glisse || []).some(([a, b]) => c.x > a * TILE && c.x < (b + 1) * TILE);
     const cible = c.geste === 'assis' ? 0 : (k.d ? 1 : 0) - (k.g ? 1 : 0);
-    if (cible) { c.vx += cible * (c.sol ? PHYS.accelSol : PHYS.accelAir) * dt; c.dir = cible; }
-    else if (c.sol) { const f = PHYS.frein * dt; c.vx = Math.abs(c.vx) <= f ? 0 : c.vx - Math.sign(c.vx) * f; }
-    const vmax = c.geste === 'touche' ? 420 : c.or > 0 ? 390 : PHYS.vitesse;
+    if (cible) { c.vx += cible * (glisse ? 900 : c.sol ? PHYS.accelSol : PHYS.accelAir) * dt; c.dir = cible; }
+    else if (c.sol) { const f = (glisse ? 330 : PHYS.frein) * dt; c.vx = Math.abs(c.vx) <= f ? 0 : c.vx - Math.sign(c.vx) * f; }
+    const vmax = c.geste === 'touche' ? 420 : S.fou && S.fou.type === 'turbo' ? 440 : c.or > 0 ? 390 : PHYS.vitesse, lune = S.fou && S.fou.type === 'lune';
     c.vx = Math.max(-vmax, Math.min(vmax, c.vx));
     c.coyote = c.sol ? PHYS.coyote : c.coyote - dt;
     c.tampon = k.sautAppui ? PHYS.tampon : c.tampon - dt;
-    if (c.tampon > 0 && c.coyote > 0 && c.geste !== 'assis') { c.vy = -PHYS.saut; c.tampon = c.coyote = 0; c.sol = false; S.ev.push(['saut', c.x, c.y]); }
+    if (c.tampon > 0 && c.coyote > 0 && c.geste !== 'assis') { c.vy = -PHYS.saut * (lune ? 0.8 : 1); c.tampon = c.coyote = 0; c.sol = false; S.ev.push(['saut', c.x, c.y]); }
     if (c.vy >= 0) c.propulse = false;
     if (!k.s && !c.propulse && c.vy < -PHYS.sautCoupe && c.geste !== 'touche') c.vy = -PHYS.sautCoupe;
-    c.vy = Math.min(PHYS.chuteMax, c.vy + PHYS.gravite * dt);
-    bougerX(S, c, c.vx * dt); c.sol = false; bougerY(S, c, c.vy * dt);
+    c.vy = Math.min(PHYS.chuteMax, c.vy + PHYS.gravite * (lune ? 0.42 : 1) * dt);
+    bougerX(S, c, c.vx * dt); c.sol = false; const avantY = c.y; bougerY(S, c, c.vy * dt); poser(S, avantY);
     c.x = Math.max(c.w / 2, S.zone ? c.x : Math.min(S.N.surface, c.x));
     c.dist += Math.abs(c.vx) * dt; c.invuln -= dt; c.tirT -= dt; c.or -= dt; c.gesteT -= dt; if (c.gesteT <= 0) c.geste = null;
     if (k.tirAppui) tirer(S);
@@ -229,7 +319,7 @@
     }
     if (S.zone && c.x > SORTIE * TILE) { S.zone = 0; c.x = RETOUR * TILE; c.y = 4 * TILE; c.vx = c.vy = 0; c.invuln = 1.2; S.ev.push(['porte', c.x, c.y]); }
     if (lire(S, col, Math.floor((c.y - 60) / TILE)) === T.FAUX) secret(S, 'couloir', c.x, c.y - 100);
-    if (col >= S.N.toit[0] && col <= S.N.toit[1] && c.y <= 3 * TILE + 1 && c.sol) secret(S, 'toit', c.x, c.y - 100);
+    if (S.N.toit && col >= S.N.toit[0] && col <= S.N.toit[1] && c.y <= 3 * TILE + 1 && c.sol) secret(S, 'toit', c.x, c.y - 100);
 
     const a = S.mamie; a.t -= dt;
     if (!a.vu && !S.zone && Math.abs(a.x - c.x) < 80 && c.y > Y - 90) { a.vu = true; a.t = 4; if (c.tenus < BMAX) c.tenus++; else S.score += 200; S.ev.push(['mamie', a.x, Y - 120, a.geste]); }
@@ -263,7 +353,8 @@
       if (Math.abs(o.x - c.x) < 36 && c.y > o.y - 34 && c.invuln <= 0 && c.or <= 0) { o.vie = 0; c.vx = 0; c.invuln = 1.6; geste(c, 'assis', 0.7); S.ev.push(['sonne', c.x, c.y - 130]); }
     }
     S.ondes = S.ondes.filter(o => o.vie > 0);
-    gardien(S, dt);
+    momentFou(S, dt); pieges(S, dt); gardien(S, dt);
+    for (const p of S.medailles) if (p.vy) { p.y += p.vy * dt; if (p.y > 900 || auPixel(S, p.x, p.y + 16)) p.pris = true; }
 
     const g = S.gardien;
     for (const b of S.balles) {
