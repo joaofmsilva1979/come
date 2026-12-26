@@ -1,0 +1,334 @@
+'use strict';
+const { TILE, ROWS, SOL, COLS, BMAX, T, NIVEAUX } = G;
+const H = 720, ENCRE = '#1d1026', IVOIRE = '#fff6e0', JAUNE = '#ffc61a', BLEU = '#0b6fe0';
+const cv = document.getElementById('jeu'), ctx = cv.getContext('2d');
+let W = 1280, ech = 1, offX = 0, offY = 0, SL = 0, SR = 0;
+function taille() {
+  W = Math.round(Math.min(1600, Math.max(960, H * innerWidth / innerHeight)));
+  ech = Math.min(innerWidth / W, innerHeight / H);
+  const d = Math.min(devicePixelRatio || 1, 2);
+  cv.width = Math.round(W * ech * d); cv.height = Math.round(H * ech * d);
+  cv.style.width = W * ech + 'px'; cv.style.height = H * ech + 'px';
+  offX = (innerWidth - W * ech) / 2; offY = (innerHeight - H * ech) / 2;
+  cv.style.left = offX + 'px'; cv.style.top = offY + 'px';
+  ctx.setTransform(ech * d, 0, 0, ech * d, 0, 0);
+  const st = getComputedStyle(document.getElementById('safe'));
+  SL = parseFloat(st.paddingLeft) / ech || 0; SR = parseFloat(st.paddingRight) / ech || 0;
+}
+addEventListener('resize', taille); taille();
+
+const image = src => { const i = new Image(); i.src = src; return i; };
+const IMG = { come: image('assets/come.webp'), charlie: image('assets/charlie.webp'), autres: image('assets/autres.webp'), route: image('assets/bus_supporters.webp'), parvis: image('assets/parvis_paris.webp'), stade: image('assets/stade_paris.webp'), vestiaires: image('assets/vestiaires.webp'), tuiles: image('assets/tuiles.png'), tuiles2: image('assets/tuiles2.png') };
+let POSES = null, heros = 'come';
+fetch('assets/poses.json').then(r => r.json()).then(p => { POSES = p; });
+// dessine une pose ancrée aux pieds et à la tête
+function pose(atlas, nom, x, y, k = 0.5, gauche = false) {
+  if (!POSES) return; const [sx, sy, w, h, ax] = POSES[atlas][nom];
+  ctx.save(); ctx.translate(x, y); if (gauche) ctx.scale(-1, 1); ctx.drawImage(IMG[atlas], sx, sy, w, h, -ax * k, -h * k, w * k, h * k); ctx.restore();
+}
+
+let S = G.nouvelle(), etat = 'titre', effets = [], bulle = null, secousse = 0, carteT = 0, dialogue = [], bilan = { secrets: 0, buts: 0 };
+function lancer(n, garde) { S = G.nouvelle(n, garde); effets = []; bulle = null; dialogue = []; etat = 'carte'; carteT = 1.8; }
+
+// ---------- Répliques ----------
+const REPLIQUES = {
+  papa: { arrivee: [['Papa, tu es prêt ?', 'Prêt ? Je suis né prêt !']], but: [['Papa, le ballon est derrière toi !', 'J’avais le soleil dans les yeux !'], ['Papa, tu ranges les ballons !', 'On refait un match ?']], arret: [['Pas mal… pour un papa.', 'Et encore, je m’échauffe !']] },
+  maman: { arrivee: [['Maman, pas de cadeau, hein ?', 'Tu as rangé ta chambre ?']], but: [['Maman… allez hop… encore un but !', 'Celui-là, je te l’ai laissé !']], arret: [['Maman ! C’était mon plus beau tir !', 'Et moi, mon plus bel arrêt !']] },
+  eau: [['Mamie, je n’ai pas soif… merci.', 'Alors prends ce ballon !']], meche: [['Mamie, pas devant tout le stade !', 'Voilà, tu es tout beau !']], bisou: [['Mamie, je suis en plein match !', 'Un tout petit, alors !']],
+};
+let tour = 0;
+// Charlie n'est pas de la famille : avec lui, seule la réponse s'affiche
+function parler(paires, qui) { const [a, b] = paires[tour++ % paires.length]; dialogue = heros === 'come' ? [{ qui: 'heros', texte: a, t: 1.7 }, { qui, texte: b, t: 1.9 }] : [{ qui, texte: b, t: 1.9 }]; }
+
+// ---------- Son ----------
+let AC = null;
+function audio() {
+  if (!AC) { try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; } }
+  if (AC.state !== 'running') AC.resume();
+}
+function note(f0, f1, d, type = 'square', v = 0.08, dans = 0) {
+  if (!AC || AC.state !== 'running') return;
+  const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime + dans;
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + d);
+  g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + d);
+  o.connect(g).connect(AC.destination); o.start(t); o.stop(t + d);
+}
+const melodie = (n, d) => n.forEach((f, i) => note(f, f, d * 1.5, 'square', 0.07, i * d));
+const SONS = {
+  saut: () => note(280, 620, 0.14), tir: () => note(200, 70, 0.12, 'triangle', 0.3), super: () => note(900, 120, 0.4, 'sawtooth', 0.12),
+  ballon: () => melodie([660, 990], 0.06), caisse: () => melodie([440, 550, 660], 0.06), secret: () => melodie([523, 659, 784, 1047, 1319], 0.08),
+  ko: () => note(500, 60, 0.3, 'sawtooth', 0.1), choc: () => note(180, 90, 0.15), aie: () => note(320, 110, 0.3, 'triangle', 0.2),
+  vide: () => note(150, 120, 0.12), drapeau: () => melodie([523, 784], 0.1), but: () => melodie([523, 523, 523, 698, 880, 784, 698, 880, 1047], 0.12), toc: () => note(120, 90, 0.07),
+  piece: () => note(1180, 1560, 0.09, 'square', 0.045), bonus25: () => melodie([784, 988, 1175], 0.07), or: () => melodie([523, 659, 784, 1047, 784, 1047], 0.07), brassard: () => melodie([440, 554, 740], 0.08), brassardPerdu: () => note(600, 150, 0.35),
+  ressort: () => note(180, 900, 0.25), porte: () => melodie([392, 330, 262], 0.08), boum: () => note(110, 40, 0.3, 'triangle', 0.35), carton: () => { note(2100, 2250, 0.12, 'square', 0.04); note(2250, 2050, 0.22, 'square', 0.04, 0.13); }, sonne: () => note(700, 200, 0.4, 'triangle', 0.15),
+  bloc: () => note(240, 160, 0.12), arret: () => note(260, 120, 0.2, 'triangle', 0.25), but1: () => melodie([523, 659, 784, 1047], 0.09), mat: () => melodie([392, 523, 659, 784, 1047, 1319], 0.1), mamie: () => melodie([660, 784, 660, 880], 0.08),
+};
+const TEXTES = { choc: 'Encore un !', secret: 'SECRET !', caisse: 'Surprise !', or: 'BALLON D’OR : INVINCIBLE !', brassard: 'Brassard : protégé une fois', brassardPerdu: 'Protégé !', bonus25: '25 médailles : +1 ballon', porte: 'Passage secret', sonne: 'Carton rouge !', arret: 'Arrêt !', super: 'RETOURNÉ !', drapeau: 'Point de reprise' };
+function evenements() {
+  for (const [n, x, y, v] of S.ev) {
+    if (SONS[n]) SONS[n]();
+    if (n === 'ko') effets.push({ texte: v > 1 ? `COMBO ×${v}` : 'K.O. !', x, y: y - 40, t: 1 });
+    if (n === 'mat') { effets.push({ texte: '+' + v, x: x + 40, y, t: 1.4 }); }
+    if (n === 'mamie') parler(REPLIQUES[v], 'mamie');
+    if (n === 'but1') { bulle = { texte: v > 1 ? `BUT ! ${v} !` : 'BUT !', t: 1.6 }; parler(REPLIQUES[S.N.gardien].but, 'gardien'); }
+    if (n === 'arret') parler(REPLIQUES[S.N.gardien].arret, 'gardien');
+    if (n === 'seance') { bulle = { texte: v > 1 ? `${v} ballons = ${v} tirs au but !` : '1 ballon = 1 seul tir au but !', t: 2.6 }; parler(REPLIQUES[S.N.gardien].arrivee, 'gardien'); }
+    if (n === 'demuni') bulle = { texte: 'Pas de ballon, pas de tir ! Recule en chercher.', t: 2.4 };
+    if (n === 'rate') bulle = { texte: 'Raté ! Recule chercher des ballons.', t: 2.4 };
+    if (TEXTES[n]) effets.push({ texte: TEXTES[n], x, y: y - 40, t: 1 });
+    if (['ko', 'secret', 'caisse', 'but', 'but1', 'or', 'mat', 'ballon'].includes(n)) for (let i = 0; i < (n === 'but' || n === 'mat' ? 90 : 12); i++) { const a = Math.random() * 6.3, v = 80 + Math.random() * (n === 'but' ? 600 : 220); effets.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 150, t: n === 'but' ? 2 : 0.6, coul: ['#ff4d4d', JAUNE, '#fff', '#3fa7ff', '#58d06b'][i % 5] }); }
+    if (n === 'ko' || n === 'aie' || n === 'but' || n === 'boum') secousse = 0.18;
+    if (n === 'vide') bulle = { texte: 'Plus de ballon ! Recule en chercher.', t: 2 };
+    if (n === 'reprise') bulle = { texte: 'On repart du drapeau !', t: 1.8 };
+  }
+  S.ev.length = 0;
+}
+
+// ---------- Commandes ----------
+const clav = { g: false, d: false, s: false }, doigts = new Map();
+let sautAppui = false, tirAppui = false;
+const BTN = () => ({ g: { x: SL + 92, y: 622, r: 64 }, d: { x: SL + 250, y: 622, r: 64 }, saut: { x: W - SR - 92, y: 610, r: 74 }, tir: { x: W - SR - 262, y: 632, r: 66 } });
+const PAUSE = () => ({ x: W - SR - 56, y: 56, r: 48 });
+const versJeu = e => ({ x: (e.clientX - offX) / ech, y: (e.clientY - offY) / ech });
+function zone(p) {
+  const b = BTN();
+  if (p.x < W * 0.45) return p.x < (b.g.x + b.d.x) / 2 ? 'g' : 'd';
+  return p.x < (b.tir.x + b.saut.x) / 2 ? 'tir' : 'saut';
+}
+function action(p) { // écrans titre, carte, pause et fin
+  if (etat === 'titre') { if (p) heros = p.x < W / 2 ? 'come' : 'charlie'; bilan = { secrets: 0, buts: 0 }; lancer(0); }
+  else if (etat === 'carte') return true;
+  else if (etat === 'pause') etat = 'jeu';
+  else if (etat === 'fete') { if (carteT < -2) etat = 'titre'; }
+  else if (S.fini && S.finT > 1.5) {
+    bilan.secrets += S.secrets.size; bilan.buts += S.gardien.buts;
+    if (S.N.dernier) { etat = 'fete'; carteT = 0; dialogue = []; bulle = null; } else lancer(S.n + 1, { score: S.score, pieces: S.pieces, tenus: S.c.tenus });
+  } else return false;
+  return true;
+}
+document.addEventListener('pointerdown', e => {
+  e.preventDefault(); audio(); const p = versJeu(e), u = PAUSE();
+  if (action(p)) return;
+  if (Math.hypot(p.x - u.x, p.y - u.y) < u.r + 8) { etat = 'pause'; toutLacher(); return; }
+  const z = zone(p); doigts.set(e.pointerId, z);
+  // mémorisé tout de suite : un toucher très bref compte quand même
+  if (z === 'saut') sautAppui = true; if (z === 'tir') tirAppui = true;
+});
+document.addEventListener('pointermove', e => {
+  const a = doigts.get(e.pointerId); if (a !== 'g' && a !== 'd') return;
+  const z = zone(versJeu(e)); if (z === 'g' || z === 'd') doigts.set(e.pointerId, z);
+});
+for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, e => doigts.delete(e.pointerId));
+for (const n of ['touchstart', 'touchmove', 'gesturestart', 'dblclick', 'contextmenu', 'selectstart']) document.addEventListener(n, e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+addEventListener('touchend', audio);
+function toutLacher() { doigts.clear(); clav.g = clav.d = clav.s = false; sautAppui = tirAppui = false; }
+addEventListener('blur', toutLacher);
+document.addEventListener('visibilitychange', () => { if (document.hidden) { toutLacher(); if (etat === 'jeu') etat = 'pause'; } });
+const TOUCHES = { ArrowLeft: 'g', ArrowRight: 'd', ArrowUp: 's', ' ': 's' };
+addEventListener('keydown', e => {
+  audio(); const k = TOUCHES[e.key], tir = e.key === 'x' || e.key === 'X';
+  if (!k && !tir && !'pPrR'.includes(e.key)) return;
+  e.preventDefault(); if (e.repeat) return;
+  if (etat === 'titre' && (k === 'g' || k === 'd')) { heros = k === 'g' ? 'come' : 'charlie'; return; }
+  if ('rR'.includes(e.key)) { if (etat !== 'titre') lancer(S.n); return; }
+  if ('pP'.includes(e.key)) { if (etat === 'jeu' || etat === 'pause') etat = etat === 'jeu' ? 'pause' : 'jeu'; return; }
+  if (action()) return;
+  if (tir) tirAppui = true; else { clav[k] = true; if (k === 's') sautAppui = true; }
+});
+addEventListener('keyup', e => { const k = TOUCHES[e.key]; if (k) clav[k] = false; });
+function commandes() {
+  const v = [...doigts.values()], k = { g: clav.g || v.includes('g'), d: clav.d || v.includes('d'), s: clav.s || v.includes('saut'), sautAppui, tirAppui };
+  sautAppui = tirAppui = false; return k;
+}
+
+// ---------- Dessin ----------
+function ballon(x, y, r, rot = 0, coul = '#fff') {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+  ctx.fillStyle = coul; ctx.strokeStyle = ENCRE; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = ENCRE; ctx.beginPath(); for (let i = 0; i < 5; i++) ctx.lineTo(Math.sin(i * 1.2566) * r * 0.42, -Math.cos(i * 1.2566) * r * 0.42); ctx.fill();
+  ctx.lineWidth = 2.5; for (let i = 0; i < 5; i++) { const a = i * 1.2566; ctx.beginPath(); ctx.moveTo(Math.sin(a) * r * 0.4, -Math.cos(a) * r * 0.4); ctx.lineTo(Math.sin(a) * r * 0.9, -Math.cos(a) * r * 0.9); ctx.stroke(); }
+  ctx.restore();
+}
+function texte(t, x, y, s, coul = IVOIRE, al = 'center') {
+  ctx.font = `900 ${s}px system-ui,-apple-system,sans-serif`; ctx.textAlign = al; ctx.lineJoin = 'round'; ctx.lineWidth = s * 0.24; ctx.strokeStyle = ENCRE; ctx.strokeText(t, x, y); ctx.fillStyle = coul; ctx.fillText(t, x, y);
+}
+function fond(nom = S.zone ? 'vestiaires' : S.N.decor, o = (S.camX - (S.zone ? G.CAVE * TILE : 0)) * 0.35) {
+  const F = IMG[nom]; if (!F.complete || !F.naturalWidth) { ctx.fillStyle = '#4aa3e6'; ctx.fillRect(0, 0, W, H); return; }
+  const p = F.naturalWidth;   // une copie sur deux en miroir : le raccord est toujours exact
+  for (let k = Math.floor(o / p); k * p - o < W; k++) { ctx.save(); ctx.translate(Math.round(k * p - o), 0); if (k % 2) { ctx.translate(p, 0); ctx.scale(-1, 1); } ctx.drawImage(F, 0, 0, p, H); ctx.restore(); }
+}
+const ATLAS = { [T.SOL]: 1, [T.TERRE]: 2, [T.BRIQUE]: 3, [T.VIDEE]: 5 };
+const SOLS = { parvis: 0, vestiaires: 2 };
+function decor() {
+  const c0 = Math.floor(S.camX / TILE), dedans = G.lire(S, Math.floor(S.c.x / TILE), Math.floor((S.c.y - 60) / TILE)) === T.FAUX; ctx.imageSmoothingEnabled = false;
+  for (let c = c0; c <= c0 + W / TILE + 1; c++) for (let r = 0; r < ROWS; r++) {
+    const v = G.lire(S, c, r), x = c * TILE, y = r * TILE; if (c >= COLS) continue;
+    if (!v) { if (r >= SOL) { ctx.fillStyle = ['#26315f', '#182048', '#0d1230'][r - SOL]; ctx.fillRect(x, y, TILE, TILE + 1); } continue; }   // le vide doit se voir
+    const base = SOLS[S.zone ? 'vestiaires' : S.N.decor];
+    if (v === T.CAISSE) { ctx.drawImage(IMG.tuiles2, 64, 0, 16, 16, x, y, TILE, TILE); continue; }
+    if (base !== undefined && (v === T.SOL || v === T.TERRE)) { ctx.drawImage(IMG.tuiles2, (base + (v === T.TERRE ? 1 : 0)) * 16, 0, 16, 16, x, y, TILE, TILE); continue; }
+    if (v === T.FAUX) { ctx.globalAlpha = dedans ? 0.25 : 1; ctx.drawImage(IMG.tuiles, ATLAS[T.BRIQUE] * 16, 0, 16, 16, x, y, TILE, TILE); ctx.globalAlpha = 1; }
+    else if (v in ATLAS) ctx.drawImage(IMG.tuiles, ATLAS[v] * 16, 0, 16, 16, x, y, TILE, TILE);
+    else if (v === T.SECRET) { const a = Math.max(0, Math.sin(S.t * 2.2 + c)) ** 6; if (a > 0.02) { ctx.globalAlpha = a; ctx.fillStyle = '#fff'; ctx.beginPath(); for (let i = 0; i < 8; i++) { const q = i % 2 ? 4 : 15; ctx.lineTo(x + 32 + Math.sin(i * 0.785) * q, y + 32 - Math.cos(i * 0.785) * q); } ctx.fill(); ctx.globalAlpha = 1; } }
+    else if (v === T.PLOT) { ctx.strokeStyle = ENCRE; ctx.lineWidth = 4; ctx.fillStyle = '#ff7a1a'; ctx.beginPath(); ctx.moveTo(x + 10, y + 56); ctx.lineTo(x + 25, y + 4); ctx.lineTo(x + 39, y + 4); ctx.lineTo(x + 54, y + 56); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(x + 18, y + 38); ctx.lineTo(x + 22, y + 22); ctx.lineTo(x + 42, y + 22); ctx.lineTo(x + 46, y + 38); ctx.fill(); ctx.fillStyle = '#e85d00'; ctx.fillRect(x + 3, y + 53, 58, 10); ctx.strokeRect(x + 3, y + 53, 58, 10); }
+    else if (v === T.HAIE) { ctx.strokeStyle = ENCRE; ctx.lineWidth = 4; ctx.fillStyle = '#d9dee5'; for (const q of [8, 48]) { ctx.fillRect(x + q, y + 14, 8, 50); ctx.strokeRect(x + q, y + 14, 8, 50); } for (let i = 0; i < 4; i++) { ctx.fillStyle = i % 2 ? '#fff' : '#e8352f'; ctx.fillRect(x + i * 16, y + 3, 16, 20); } ctx.strokeRect(x, y + 3, 64, 20); }
+  }
+  ctx.imageSmoothingEnabled = true;
+}
+function etoile(x, y, r, coul) { ctx.fillStyle = coul; ctx.beginPath(); for (let i = 0; i < 10; i++) { const q = i % 2 ? r * 0.45 : r; ctx.lineTo(x + Math.sin(i * 0.628) * q, y - Math.cos(i * 0.628) * q); } ctx.closePath(); ctx.fill(); }
+function surprises() {
+  ctx.strokeStyle = ENCRE;
+  for (const p of S.medailles) if (!p.pris && Math.abs(p.x - S.camX - W / 2) < W) {
+    const l = Math.abs(Math.cos(S.t * 3.5 + p.x * 0.01)) * 15 + 3; ctx.lineWidth = 3.5; ctx.fillStyle = JAUNE; ctx.beginPath(); ctx.ellipse(p.x, p.y, l, 18, 0, 0, 7); ctx.fill(); ctx.stroke();
+    if (l > 11) etoile(p.x, p.y, 9, '#fff3b0');
+  }
+  for (const r of S.ressorts) { const y = SOL * TILE, e = r.t > 0.3 ? 8 : 26; ctx.lineWidth = 4; ctx.fillStyle = '#2358e0'; ctx.beginPath(); ctx.moveTo(r.x - 26, y); ctx.lineTo(r.x - 18, y - e); ctx.moveTo(r.x + 26, y); ctx.lineTo(r.x + 18, y - e); ctx.stroke(); ctx.beginPath(); ctx.roundRect(r.x - 34, y - e - 10, 68, 13, 6); ctx.fill(); ctx.stroke(); }
+  for (const b of S.bonus) {
+    if (b.type === 'or') { ctx.globalAlpha = 0.45; etoile(b.x, b.y, 38 + Math.sin(S.t * 8) * 5, '#fff3b0'); ctx.globalAlpha = 1; ballon(b.x, b.y, 21, S.t * 2, JAUNE); }
+    else { ctx.lineWidth = 4; ctx.fillStyle = JAUNE; ctx.beginPath(); ctx.roundRect(b.x - 24, b.y - 15, 48, 30, 7); ctx.fill(); ctx.stroke(); texte('C', b.x, b.y + 9, 24, '#fff'); }
+  }
+  for (const o of S.ondes) { ctx.save(); ctx.translate(o.x, o.y - 30); ctx.rotate(S.t * 11 * Math.sign(o.vx)); ctx.lineWidth = 4; ctx.strokeStyle = ENCRE; ctx.fillStyle = '#ee1c25'; ctx.beginPath(); ctx.roundRect(-15, -21, 30, 42, 5); ctx.fill(); ctx.stroke(); ctx.restore(); }
+  if (S.zone) { const x = (G.SORTIE + 1.4) * TILE, y = SOL * TILE; ctx.lineWidth = 5; ctx.strokeStyle = ENCRE; ctx.fillStyle = '#35c04f'; ctx.fillRect(x - 52, y - 170, 104, 170); ctx.strokeRect(x - 52, y - 170, 104, 170); texte('SORTIE', x, y - 186, 26); }
+}
+function famille() {
+  const y = SOL * TILE + 3, a = S.mamie;
+  if (!S.zone) { const g = { eau: 'mamie_eau', meche: 'mamie_meche', bisou: 'mamie_bisou' }[a.geste], n = a.t > 0 ? g : ['mamie_bras', 'mamie_bravo', 'mamie_crie', 'mamie_bravo'][Math.floor(S.t * 2.5) % 4]; pose('autres', n, a.x, y - (a.t <= 0 && n === 'mamie_bras' ? 8 : 0), 0.5, a.t > 0 && S.c.x < a.x); }
+  if (!S.N.but || S.zone) return;
+  const g = S.gardien, n = S.fini || g.battu > 0 ? 'battu' : g.y < SOL * TILE ? 'saut' : g.joie > 0 ? 'content' : ['pret', 'gauche', 'pret', 'droite'][Math.floor(S.t * 4) % 4];
+  ombre(g.x, y); pose('autres', S.N.gardien + '_' + n, g.x, g.y + 3, S.N.gardien === 'maman' ? 0.56 : 0.5);
+}
+function ombre(x, y) { ctx.fillStyle = 'rgba(20,10,30,.25)'; ctx.beginPath(); ctx.ellipse(x, y - 1, 40, 7, 0, 0, 7); ctx.fill(); }
+function objets() {
+  for (const f of S.filets) {
+    const y = SOL * TILE; ctx.strokeStyle = ENCRE; ctx.lineWidth = 4; ctx.fillStyle = JAUNE;
+    ctx.beginPath(); ctx.moveTo(f.x - 24, y); ctx.lineTo(f.x - 12, y - 52); ctx.lineTo(f.x + 12, y - 52); ctx.lineTo(f.x + 24, y); ctx.closePath(); ctx.fill(); ctx.stroke();
+    if (f.pret) ballon(f.x, f.y + Math.sin(S.t * 4 + f.x) * 4, 19); else { ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.arc(f.x, f.y, 18, -1.57, -1.57 + 6.28 * (1 - f.t / 5)); ctx.stroke(); ctx.globalAlpha = 1; }
+  }
+  for (const d of S.drapeaux) { const y = SOL * TILE; ctx.fillStyle = '#fff'; ctx.strokeStyle = ENCRE; ctx.lineWidth = 3; ctx.fillRect(d.x - 4, y - 140, 8, 140); ctx.strokeRect(d.x - 4, y - 140, 8, 140); ctx.fillStyle = d.pris ? '#35c04f' : '#e8352f'; ctx.beginPath(); ctx.moveTo(d.x + 4, y - 138); ctx.lineTo(d.x + 60 + Math.sin(S.t * 6) * 5, y - 115); ctx.lineTo(d.x + 4, y - 92); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+  if (S.N.mat) { const x = S.N.mat * TILE + 26, y = SOL * TILE; ctx.strokeStyle = ENCRE; ctx.lineWidth = 4; ctx.fillStyle = '#fff'; ctx.fillRect(x - 6, y - 470, 12, 470); ctx.strokeRect(x - 6, y - 470, 12, 470); ctx.fillStyle = JAUNE; ctx.beginPath(); ctx.arc(x, y - 482, 17, 0, 7); ctx.fill(); ctx.stroke(); const d = S.fini ? Math.min(1, S.finT) * 330 : 0, f = Math.sin(S.t * 5) * 7; ctx.fillStyle = S.fini ? '#35c04f' : '#e8352f'; ctx.beginPath(); ctx.moveTo(x - 6, y - 455 + d); ctx.lineTo(x - 116, y - 415 + d + f); ctx.lineTo(x - 6, y - 370 + d); ctx.closePath(); ctx.fill(); ctx.stroke(); ballon(x - 38, y - 414 + d, 15); return; }
+  const y = SOL * TILE, x = S.N.butX; ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 2; ctx.beginPath();
+  for (let i = 0; i <= 12; i++) { ctx.moveTo(x + i * 20, y - 190); ctx.lineTo(x + i * 20, y); } for (let i = 0; i <= 9; i++) { ctx.moveTo(x, y - i * 21); ctx.lineTo(x + 245, y - i * 21); } ctx.stroke();
+  for (const [e, q] of [[ENCRE, 18], ['#fff', 11]]) { ctx.strokeStyle = e; ctx.lineWidth = q; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 192); ctx.lineTo(x + 247, y - 192); ctx.stroke(); }
+}
+function mechant(m) {
+  if (m.mort && m.t > 0.7) return;
+  const k = m.type === 'costaud' ? 0.6 : 0.49, course = m.charge && m.type !== 'arbitre';
+  const n = m.type === 'arbitre' ? (m.charge || m.att > 1.9 ? 'face' : 'debout') : course ? ['course1', 'course2'][Math.floor(m.t * 9) % 2] : ['marche1', 'marche2'][Math.floor(m.t * 5) % 2];
+  if (!m.mort) ombre(m.x, SOL * TILE + 3);
+  ctx.save(); if (m.mort) { ctx.translate(m.x + m.t * 160 * -m.dir, m.y - 60 - m.t * 420 + m.t * m.t * 700); ctx.rotate(m.t * 9); ctx.globalAlpha = 1 - m.t / 0.7; pose('autres', m.qui + '_' + n, 0, 60, k, m.dir < 0); }
+  else { if (m.choc > 0 && Math.floor(m.choc * 20) % 2) ctx.globalAlpha = 0.35; pose('autres', m.qui + '_' + n, m.x + (m.choc > 0 ? Math.sin(m.choc * 60) * 5 : 0), m.y + 3, k, n !== 'face' && m.dir < 0); }
+  ctx.restore();
+  if (!m.mort && course) texte('!', m.x, m.y - (m.type === 'costaud' ? 195 : 165), 40, '#ff5a4d');
+}
+const PERIODE = 0.72;
+function posCome() {
+  const c = S.c, ph = (S.t / PERIODE) % 1, cote = Math.floor(S.t / PERIODE) % 2;
+  if (S.fini) return S.N.mat ? (c.sol ? 'victoire' : 'descend') : S.finT < 1 ? 'glissade' : 'victoire';
+  if (c.geste) return c.geste;
+  if (!c.sol) return c.vy < -250 ? 'monte' : c.vy < 250 ? 'sommet' : 'descend';
+  const contact = c.tenus && (ph < 0.16 || ph > 0.88);
+  if (Math.abs(c.vx) < 25) return !c.tenus ? 'debout' : contact ? (cote ? 'jongleG' : 'jongleD') : 'debout';
+  if (contact) return cote ? 'jongleG' : 'jongleD';
+  return ['course1', 'marche2', 'course2', 'marche2'][Math.floor(c.dist / 42) % 4];
+}
+function come() {
+  const c = S.c; if (!POSES || (c.invuln > 0 && Math.floor(S.t * 14) % 2 && c.geste !== 'assis')) return;
+  const p = posCome();
+  ctx.fillStyle = 'rgba(20,10,30,.22)'; if (c.sol) { ctx.beginPath(); ctx.ellipse(c.x, c.y + 2, 38, 7, 0, 0, 7); ctx.fill(); }
+  if (c.or > 0 && (c.or > 2 || Math.floor(c.or * 8) % 2)) { ctx.globalAlpha = 0.5; etoile(c.x, c.y - 62, 92 + Math.sin(S.t * 12) * 8, JAUNE); ctx.globalAlpha = 1; }
+  if (c.brassard) { ctx.strokeStyle = JAUNE; ctx.lineWidth = 5; ctx.globalAlpha = 0.75; ctx.beginPath(); ctx.ellipse(c.x, c.y - 60, 56, 74, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
+  pose(heros, p, c.x, c.y + 3, 0.5, c.dir < 0);
+  // jongle automatique : chaque ballon suit la même cloche, décalée des autres
+  for (let i = 0; i < c.tenus && !S.fini; i++) { const f = (S.t / PERIODE + i / c.tenus) % 1; ballon(c.x + c.dir * (44 + i * 5), c.y - 40 - 4 * f * (1 - f) * (c.tenus > 1 ? 145 : 95), 16, S.t * 5 + i); }
+}
+function interfaceJeu() {
+  for (let i = 0; i < BMAX; i++) { const x = SL + 50 + i * 54; if (i < S.c.tenus) ballon(x, 52, 22); else { ctx.strokeStyle = 'rgba(29,16,38,.65)'; ctx.setLineDash([7, 6]); ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, 52, 20, 0, 7); ctx.stroke(); ctx.setLineDash([]); } }
+  texte(String(S.score), W / 2, 64, 38);
+  ctx.strokeStyle = ENCRE; ctx.lineWidth = 3.5; ctx.fillStyle = JAUNE; ctx.beginPath(); ctx.arc(SL + 46, 108, 14, 0, 7); ctx.fill(); ctx.stroke(); texte(String(S.pieces), SL + 68, 118, 28, IVOIRE, 'left');
+  etoile(SL + 142, 108, 17, ENCRE); etoile(SL + 142, 108, 12, '#8ff0ff'); texte(`${S.secrets.size}/${S.N.secrets}`, SL + 166, 118, 28, IVOIRE, 'left');
+  if (S.N.but && !S.zone && S.c.x > S.N.surface - 500) for (let i = 0; i < G.BUTS; i++) ballon(W / 2 + (i - 1) * 50, 104, 17, 0, i < S.gardien.buts ? JAUNE : 'rgba(255,255,255,.45)');
+  const u = PAUSE(); rond(u, false, 34); ctx.fillStyle = '#fff'; ctx.fillRect(u.x - 12, u.y - 14, 8, 28); ctx.fillRect(u.x + 4, u.y - 14, 8, 28);
+  const b = BTN(), v = [...doigts.values()];
+  rond(b.g, v.includes('g')); rond(b.d, v.includes('d')); rond(b.saut, v.includes('saut'), 74, BLEU); rond(b.tir, v.includes('tir'), 66, S.c.tenus ? '#e8352f' : '#6b7280');
+  for (const [q, s] of [[b.g, -1], [b.d, 1]]) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(q.x + s * 24, q.y); ctx.lineTo(q.x - s * 14, q.y - 24); ctx.lineTo(q.x - s * 14, q.y + 24); ctx.fill(); }
+  texte('SAUT', b.saut.x, b.saut.y + 10, 29); texte('TIR', b.tir.x, b.tir.y + 10, 29);
+  if (!S.c.tenus && !S.fini) { // sans ballon : une flèche mène à la source la plus proche
+    const s = G.source(S);
+    if (s) { const x = Math.max(SL + 90, Math.min(W - SR - 90, s.x - S.camX)), hors = Math.abs(x - (s.x - S.camX)) > 1, g = s.x < S.c.x ? -1 : 1, saute = Math.sin(S.t * 8) * 7;
+      ctx.save(); ctx.translate(x + (hors ? g * saute : 0), hors ? 330 : s.y - 60 + saute); ctx.rotate(hors ? (g < 0 ? Math.PI : 0) : Math.PI / 2); ctx.fillStyle = JAUNE; ctx.strokeStyle = ENCRE; ctx.lineWidth = 6; ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(34, 0); ctx.lineTo(0, -28); ctx.lineTo(0, -11); ctx.lineTo(-32, -11); ctx.lineTo(-32, 11); ctx.lineTo(0, 11); ctx.lineTo(0, 28); ctx.closePath(); ctx.stroke(); ctx.fill(); ctx.restore(); if (hors) ballon(x, 270, 20); }
+  }
+}
+function rond(b, actif, r = b.r, coul = '#12263f') { ctx.globalAlpha = actif ? 0.95 : 0.62; ctx.fillStyle = coul; ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(b.x, b.y, r * (actif ? 0.93 : 1), 0, 7); ctx.fill(); ctx.stroke(); ctx.globalAlpha = 1; }
+function voile(a = 0.55) { ctx.fillStyle = `rgba(18,20,50,${a})`; ctx.fillRect(0, 0, W, H); }
+
+function dessiner(dt) {
+  const c = S.c, g = W * 0.3, d = W * 0.46;
+  if (c.x - S.camX > d) S.camX = c.x - d; if (c.x - S.camX < g) S.camX = c.x - g;
+  S.camX = S.zone ? Math.max(G.CAVE * TILE, Math.min((G.CAVE_FIN + 1) * TILE - W, S.camX)) : Math.max(0, Math.min(S.N.fin * TILE - W, S.camX));
+  fond(); ctx.save(); secousse -= dt;
+  ctx.translate(-Math.round(S.camX), secousse > 0 ? Math.sin(S.t * 90) * 5 : 0);
+  decor(); objets(); surprises(); famille(); S.mechants.forEach(mechant); come();
+  for (const b of S.balles) if (b.vie > 2.5 || Math.floor(b.vie * 8) % 2) { if (b.tir) { ctx.strokeStyle = b.sup ? 'rgba(255,198,26,.9)' : 'rgba(255,255,255,.7)'; ctx.lineWidth = b.sup ? 22 : 12; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - b.vx * 0.09, b.y - b.vy * 0.09); ctx.stroke(); } ballon(b.x, b.y, b.r, b.rot); }
+  for (const e of effets) { e.t -= dt; if (e.texte) { e.y -= 60 * dt; texte(e.texte, e.x, e.y, 32, JAUNE); } else { e.x += e.vx * dt; e.y += e.vy * dt; e.vy += 700 * dt; ctx.fillStyle = e.coul; ctx.fillRect(e.x - 5, e.y - 5, 10, 10); } }
+  effets = effets.filter(e => e.t > 0);
+  if (dialogue.length) { const q = dialogue[0]; paroles(q); q.t -= dt; if (q.t <= 0) dialogue.shift(); }
+  ctx.restore();
+  interfaceJeu();
+  if (bulle) { bulle.t -= dt; texte(bulle.texte, W / 2, 168, 34, JAUNE); if (bulle.t <= 0) bulle = null; }
+  if (etat === 'pause') { voile(); texte('PAUSE', W / 2, 330, 90); texte('Touche pour reprendre', W / 2, 410, 34); }
+  if (S.fini && S.finT > 0.4) { texte(S.N.mat ? 'BRAVO !' : 'VICTOIRE !', W / 2, 235, 110, JAUNE); if (S.finT > 0.9) texte(`${S.N.but ? S.gardien.buts + (S.gardien.buts > 1 ? ' buts · ' : ' but · ') : ''}${S.pieces} médailles · ${S.secrets.size} secret${S.secrets.size > 1 ? 's' : ''} sur ${S.N.secrets}`, W / 2, 292, 32); if (S.finT > 1.5) texte('Touche pour continuer', W / 2, 340, 28); }
+}
+function paroles(q) {
+  const [x, y] = q.qui === 'heros' ? [S.c.x, S.c.y - 168] : q.qui === 'mamie' ? [S.mamie.x, SOL * TILE - 172] : [S.gardien.x, S.gardien.y - 178];
+  ctx.font = '800 25px system-ui,-apple-system,sans-serif'; const l = ctx.measureText(q.texte).width / 2 + 20, cx = Math.max(S.camX + l + 12, Math.min(S.camX + W - l - 12, x)), px = Math.max(cx - l + 24, Math.min(cx + l - 24, x));
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = ENCRE; ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.beginPath(); ctx.roundRect(cx - l, y - 52, l * 2, 46, 16); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(px - 11, y - 8); ctx.lineTo(px, y + 9); ctx.lineTo(px + 11, y - 8); ctx.fill(); ctx.stroke(); ctx.fillRect(px - 10, y - 13, 20, 7);
+  ctx.fillStyle = ENCRE; ctx.textAlign = 'center'; ctx.fillText(q.texte, cx, y - 20);
+}
+function ecranTitre(now) {
+  fond('stade', 540 + Math.sin(now / 9000) * 200); voile(0.28); texte('CÔME', W / 2, 150, 130, JAUNE); texte('le roi du jongle', W / 2, 208, 40); texte('Choisis ton joueur', W / 2, 282, 32, '#fff');
+  for (const [i, n] of ['come', 'charlie'].entries()) { const x = W / 2 + (i ? 190 : -190), a = heros === n; ctx.fillStyle = a ? 'rgba(255,198,26,.92)' : 'rgba(18,38,63,.72)'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 6; ctx.beginPath(); ctx.roundRect(x - 150, 308, 300, 330, 28); ctx.fill(); ctx.stroke(); pose(n, a ? 'victoire' : 'face', x, 575 - (a ? Math.abs(Math.sin(now / 260)) * 14 : 0), 0.8); texte(i ? 'CHARLIE' : 'CÔME', x, 622, 34); }
+  texte(matchMedia('(pointer: coarse)').matches ? 'Touche ton joueur pour commencer' : 'Clavier : flèches, Espace, X pour tirer', W / 2, 690, 20);
+}
+function ecranCarte() { ctx.fillStyle = '#12142e'; ctx.fillRect(0, 0, W, H); texte('NIVEAU ' + S.N.id, W / 2, 220, 74, JAUNE); texte(S.N.nom, W / 2, 290, 44); pose(heros, 'debout', W / 2 - 60, 500, 0.6); texte('× ' + S.c.tenus, W / 2 + 82, 450, 46); ballon(W / 2 + 20, 434, 24); }
+function ecranFete(now) {
+  fond('stade', 540); voile(0.25); for (let i = 0; i < 70; i++) { ctx.fillStyle = ['#ff4d4d', JAUNE, '#fff', '#3fa7ff', '#58d06b'][i % 5]; ctx.fillRect((i * 197 + Math.sin(now / 700 + i) * 40) % W, (i * 91 + now * (0.08 + (i % 5) * 0.02)) % H, 11, 11); }
+  texte('JOYEUX ANNIVERSAIRE', W / 2, 130, 74, JAUNE); texte('CÔME !', W / 2, 225, 100, JAUNE); texte('10 ans, champion du jongle', W / 2, 285, 40);
+  const h = i => Math.abs(Math.sin(now / 280 + i)) * 20, y = 610; for (const [i, [a, n, k]] of [['autres', 'mamie_bras', 0.62], ['autres', 'maman_content', 0.7], ['come', 'victoire', 0.8], ['autres', 'papa_content', 0.62], ['charlie', 'victoire', 0.62]].entries()) pose(a, n, W / 2 + (i - 2) * 185, y - h(i), k);
+  texte(`${S.score} points · ${S.pieces} médailles · ${bilan.secrets} secrets sur ${NIVEAUX.reduce((q, N) => q + N.secrets, 0)} · ${bilan.buts} buts`, W / 2, 680, 28);
+}
+let avant = 0, reste = 0;
+function boucle(now) {
+  const dt = Math.min(0.05, (now - avant) / 1000 || 0); avant = now;
+  if (etat === 'jeu') {
+    reste += dt;
+    // un appui n'est consommé que si au moins un pas de calcul a lieu
+    if (reste >= 1 / 120) { const k = commandes(); while (reste >= 1 / 120) { G.pas(S, 1 / 120, k); k.sautAppui = k.tirAppui = false; reste -= 1 / 120; } }
+    evenements();
+  }
+  carteT -= dt; if (etat === 'carte' && carteT <= 0) { etat = 'jeu'; reste = 0; }
+  if (etat === 'titre') ecranTitre(now); else if (etat === 'carte') ecranCarte(); else if (etat === 'fete') ecranFete(now); else dessiner(dt);
+  requestAnimationFrame(boucle);
+}
+requestAnimationFrame(boucle);
+
+// ---------- Installation ----------
+const debout = matchMedia('(orientation: portrait) and (pointer: coarse)');
+debout.addEventListener('change', () => { if (debout.matches && etat === 'jeu') { toutLacher(); etat = 'pause'; } });
+{
+  const P = new URLSearchParams(location.search), force = P.get('installer'), panneau = document.getElementById('installer');
+  const ios = force ? force === 'ios' : /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const installe = navigator.standalone === true || matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches;
+  document.getElementById(ios ? 'installer-autre' : 'installer-ios').style.display = 'none';
+  // le jeu bloque les gestes sur tout le document : le panneau garde les siens
+  for (const n of ['pointerdown', 'pointermove', 'touchstart', 'touchmove']) panneau.addEventListener(n, e => e.stopPropagation());
+  document.getElementById('installer-passer').addEventListener('click', () => { panneau.classList.remove('ouvert'); audio(); });
+  if (force || (matchMedia('(pointer: coarse)').matches && !installe)) panneau.classList.add('ouvert');
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || P.has('sw'))) {
+    const dejaLa = !!navigator.serviceWorker.controller; let aRecharger = false;
+    const recharger = () => { if (aRecharger && etat === 'titre') { aRecharger = false; location.reload(); } };   // jamais en pleine partie
+    navigator.serviceWorker.addEventListener('controllerchange', () => { aRecharger = dejaLa; recharger(); });
+    setInterval(recharger, 2000);
+    navigator.serviceWorker.register('sw.js').then(r => document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); })).catch(() => {});
+  }
+}

@@ -1,0 +1,4 @@
+.DS_Store
+__pycache__/
+# contient des chemins et des prénoms privés
+decoupe.py
