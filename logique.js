@@ -5,6 +5,8 @@
   // réglages de Super Colette Bros, sauf sautCoupe : un appui bref doit suffire à passer un plot
   const PHYS = { vitesse: 310, accelSol: 2200, accelAir: 1500, frein: 2600, gravite: 2100, saut: 1020, sautCoupe: 640, chuteMax: 1200, coyote: 0.1, tampon: 0.16, ressort: 1500 };
   const CAVE = 196, CAVE_FIN = 222, SORTIE = 219, RETOUR = 111, BUT_H = 190, BUTS = 3;   // vestiaires secrets : plus loin sur la carte du stade
+  // trois marches qui montent, un trou de deux colonnes, trois qui descendent
+  const marches = (mur, c) => [1, 2, 3].forEach((h, i) => { mur(c + i, c + i, SOL - h, 8, T.BRIQUE); mur(c + 7 - i, c + 7 - i, SOL - h, 8, T.BRIQUE); });
   // Peu de monde à la fois : deux joueurs et un cas particulier par niveau. Méchant : [type, personnage, colonne, patrouille]
   const NIVEAUX = [
     { id: '1-1', nom: 'La route du stade', decor: 'route', fin: 100, mat: 94, secrets: 3, toit: [73, 79],
@@ -23,7 +25,7 @@
       filets: [8, 29, 36, 45, 60, 77, 94, 106], drapeaux: [43, 79, 105], ressorts: [47, 66],
       medailles: [['l', 5, 3, 7.4], ['a', 25, 4, 6.4], ['l', 49, 7, 2], ['a', 61, 5, 6.4], ['l', 68, 7, 3.4], ['l', 86, 6, 4.4]],
       mamie: [83, 'meche'] },
-    { id: '1-3', nom: 'Le stade', decor: 'stade', fin: 190, but: 184, gardien: 'papa', secrets: 6, toit: [154, 160], vestiaires: true, dernier: true,
+    { id: '1-3', nom: 'Le stade', decor: 'stade', fin: 190, but: 184, gardien: 'papa', secrets: 6, toit: [154, 160], vestiaires: true,
       trous: [[29, 30], [49, 51], [88, 89], [103, 104], [118, 121], [136, 137]],
       bati(met, mur) {
         met(10, 8, T.PLOT); met(14, 8, T.HAIE); mur(34, 36, 5, 5, T.BRIQUE); met(35, 5, T.CAISSE); mur(53, 55, 6, 6, T.BRIQUE); met(62, 5, T.SECRET);
@@ -41,6 +43,32 @@
       // la colonne de médailles qui descend dans le trou est l'indice du passage
       medailles: [['l', 5, 3, 7.4], ['a', 28, 5, 7], ['a', 48, 5, 6.8], ['l', 53, 3, 5], ['l', 70, 7, 3.4], ['a', 87, 4, 6], ['v', 103.5, 4, 6.4], ['a', 117, 6, 6], ['l', 134, 6, 4.4], ['l', 154, 7, 2], ['l', 155, 5, 7.4], ['l', 198, 5, 7.4], ['l', 204, 2, 5.6], ['l', 206, 8, 7.4], ['l', 206, 6, 2.6]],
       mamie: [144, 'bisou'] },
+    { id: '2-1', nom: 'Barcelone', decor: 'barcelone', fin: 150, but: 144, gardien: 'maman', secrets: 4, toit: [66, 72],
+      trous: [[31, 32], [49, 51], [97, 99], [110, 111]],
+      bati(met, mur) { met(12, 8, T.HAIE); mur(26, 28, 5, 5, T.BRIQUE); met(27, 5, T.CAISSE); mur(35, 37, 6, 6, T.BRIQUE); mur(40, 43, 4, 4, T.BRIQUE); met(41, 4, T.CAISSE); met(54, 5, T.SECRET); mur(66, 72, 3, 3, T.BRIQUE); mur(82, 88, 0, 5, T.BRIQUE); mur(82, 88, 2, 4, T.FAUX); met(102, 5, T.SECRET); marches(mur, 107); mur(148, 149, 0, 8, T.BRIQUE); },
+      contenu: { '5,54': 'balles', '4,41': 'brassard' }, or: 69,
+      mechants: [['joueur', 'lamine', 19, 16, 23], ['joueur', 'simon', 42, 39, 46], ['arbitre', 'dwight', 58], ['joueur', 'lamine', 70, 67, 74], ['costaud', 'chino', 85, 83, 87], ['rapide', 'lamine', 120, 117, 123]],
+      filets: [8, 34, 47, 61, 78, 93, 104, 116, 125, 133], drapeaux: [48, 76, 91, 127], ressorts: [64, 80],
+      medailles: [['l', 5, 3, 7.4], ['a', 30, 4, 6.4], ['l', 35, 3, 5], ['l', 40, 4, 3], ['a', 48, 5, 6.6], ['l', 66, 7, 2], ['l', 82, 7, 3.4], ['a', 96, 5, 6.6], ['l', 108, 6, 4.4], ['l', 128, 5, 7.4]],
+      mamie: [95, 'eau'] },
+    { id: '3-1', nom: 'Madrid', decor: 'madrid', fin: 160, but: 154, gardien: 'papa', secrets: 4, toit: [74, 80],
+      // la nouveauté : de longs vols au trampoline par-dessus de grands trous
+      trous: [[30, 33], [62, 65], [103, 105], [125, 126]],
+      bati(met, mur) { met(10, 8, T.HAIE); mur(38, 40, 5, 5, T.BRIQUE); met(39, 5, T.CAISSE); met(52, 5, T.SECRET); mur(74, 80, 3, 3, T.BRIQUE); mur(92, 98, 0, 5, T.BRIQUE); mur(92, 98, 2, 4, T.FAUX); met(108, 5, T.SECRET); marches(mur, 122); mur(158, 159, 0, 8, T.BRIQUE); },
+      contenu: { '5,52': 'balles', '5,108': 'brassard' }, or: 77,
+      mechants: [['joueur', 'mbappe', 18, 15, 22], ['joueur', 'michael', 44, 41, 48], ['arbitre', 'joao', 55], ['joueur', 'mbappe', 77, 74, 81], ['costaud', 'ronaldo', 95, 93, 97], ['rapide', 'mbappe', 113, 110, 116], ['arbitre', 'joao', 134]],
+      filets: [7, 25, 36, 50, 58, 69, 88, 101, 118, 131, 141], drapeaux: [49, 68, 84, 119, 138], ressorts: [28, 60, 72, 90],
+      medailles: [['l', 4, 3, 7.4], ['a', 29, 6, 3.6], ['l', 38, 3, 4], ['a', 61, 6, 3.6], ['l', 74, 7, 2], ['l', 92, 7, 3.4], ['a', 102, 5, 6.6], ['l', 123, 6, 4.4], ['l', 143, 5, 7.4]],
+      mamie: [86, 'meche'] },
+    // finale : papa et maman se relaient dans le but
+    { id: '4-1', nom: 'Lisbonne, la finale', decor: 'lisbonne', fin: 176, but: 170, gardien: 'papa', duo: true, dernier: true, secrets: 5, toit: [132, 138],
+      trous: [[31, 32], [48, 50], [84, 87], [112, 113], [144, 146]],
+      bati(met, mur) { met(10, 8, T.PLOT); met(14, 8, T.HAIE); mur(35, 37, 5, 5, T.BRIQUE); met(36, 5, T.CAISSE); met(54, 5, T.SECRET); mur(60, 66, 0, 5, T.BRIQUE); mur(60, 66, 2, 4, T.FAUX); mur(92, 94, 6, 6, T.BRIQUE); met(93, 6, T.CAISSE); marches(mur, 109); met(119, 5, T.SECRET); mur(132, 138, 3, 3, T.BRIQUE); met(149, 5, T.SECRET); mur(174, 175, 0, 8, T.BRIQUE); },
+      contenu: { '5,54': 'balles', '6,93': 'brassard', '5,119': 'balles', '5,149': 'or' }, or: 135,
+      mechants: [['joueur', 'jim', 22, 18, 26], ['arbitre', 'dwight', 43], ['costaud', 'wick', 63, 61, 65], ['rapide', 'ronaldo', 76, 73, 79], ['joueur', 'jim', 97, 95, 101], ['arbitre', 'joao', 122], ['joueur', 'jim', 135, 132, 139], ['rapide', 'ronaldo', 153, 150, 156]],
+      filets: [8, 28, 38, 52, 56, 71, 90, 106, 118, 127, 141, 148, 159], drapeaux: [46, 69, 103, 129, 158], ressorts: [58, 82, 130],
+      medailles: [['l', 5, 3, 7.4], ['a', 30, 4, 6.4], ['a', 47, 5, 6.6], ['l', 60, 7, 3.4], ['a', 83, 6, 3.6], ['l', 92, 3, 5], ['l', 110, 6, 4.4], ['l', 132, 7, 2], ['a', 143, 5, 6.6], ['l', 160, 5, 7.4]],
+      mamie: [105, 'bisou'] },
   ];
   for (const N of NIVEAUX) { N.butX = N.but ? N.but * TILE : 1e9; N.surface = N.but ? N.butX - 300 : N.fin * TILE - 40; N.finale = N.but ? N.surface - 260 : 1e9; }
   const DIMS = { joueur: [50, 112, 1], rapide: [50, 112, 1], costaud: [58, 128, 2], arbitre: [50, 112, 1] };

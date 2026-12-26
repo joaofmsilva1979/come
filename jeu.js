@@ -18,7 +18,7 @@ function taille() {
 addEventListener('resize', taille); taille();
 
 const image = src => { const i = new Image(); i.src = src; return i; };
-const IMG = { come: image('assets/come.webp'), charlie: image('assets/charlie.webp'), autres: image('assets/autres.webp'), route: image('assets/bus_supporters.webp'), parvis: image('assets/parvis_paris.webp'), stade: image('assets/stade_paris.webp'), vestiaires: image('assets/vestiaires.webp'), tuiles: image('assets/tuiles.png'), tuiles2: image('assets/tuiles2.png') };
+const IMG = { come: image('assets/come.webp'), charlie: image('assets/charlie.webp'), autres: image('assets/autres.webp'), route: image('assets/bus_supporters.webp'), parvis: image('assets/parvis_paris.webp'), stade: image('assets/stade_paris.webp'), barcelone: image('assets/stade_barcelone.webp'), madrid: image('assets/stade_madrid.webp'), lisbonne: image('assets/stade_lisbonne.webp'), vestiaires: image('assets/vestiaires.webp'), tuiles: image('assets/tuiles.png'), tuiles2: image('assets/tuiles2.png') };
 let POSES = null, heros = 'come';
 fetch('assets/poses.json').then(r => r.json()).then(p => { POSES = p; });
 // dessine une pose ancrée aux pieds et à la tête
@@ -28,7 +28,10 @@ function pose(atlas, nom, x, y, k = 0.5, gauche = false) {
 }
 
 let S = G.nouvelle(), etat = 'titre', effets = [], bulle = null, secousse = 0, carteT = 0, dialogue = [], bilan = { secrets: 0, buts: 0 };
-function lancer(n, garde) { S = G.nouvelle(n, garde); effets = []; bulle = null; dialogue = []; etat = 'carte'; carteT = 1.8; }
+function lancer(n, garde) { S = G.nouvelle(n, garde); effets = []; bulle = null; dialogue = []; etat = 'carte'; carteT = voyage() ? 2.8 : 1.8; }
+const voyage = () => S.N.id.endsWith('-1') && S.n > 0;   // nouvelle ville : on prend le bus
+// à Lisbonne, papa et maman se relaient après chaque but ; celui qui vient d'encaisser reste le temps de bouder
+const quiGarde = () => S.N.duo ? ['papa', 'maman'][Math.max(0, S.gardien.buts - (S.fini || S.gardien.battu > 0 ? 1 : 0)) % 2] : S.N.gardien;
 
 // ---------- Meilleurs scores, gardés sur l'appareil ----------
 const CLE = 'come-scores';
@@ -43,11 +46,18 @@ function noterScore() {
   try { localStorage.setItem(CLE, JSON.stringify(scores)); } catch (e) { /* idem */ }
 }
 
+// partie en cours, gardée au début de chaque niveau : on peut fermer le jeu et reprendre
+const CLE_SUITE = 'come-suite';
+let suite = null;
+try { const q = JSON.parse(localStorage.getItem(CLE_SUITE)); if (q && NIVEAUX[q.n] && q.n > 0 && q.garde && q.bilan) suite = q; } catch (e) { /* idem */ }
+function garderSuite(q) { suite = q; try { if (q) localStorage.setItem(CLE_SUITE, JSON.stringify(q)); else localStorage.removeItem(CLE_SUITE); } catch (e) { /* idem */ } }
+function reprendre() { heros = suite.heros === 'charlie' ? 'charlie' : 'come'; partie = suite.partie; bilan = { ...suite.bilan }; lancer(suite.n, suite.garde); }
+
 // ---------- Répliques ----------
 const REPLIQUES = {
   papa: { arrivee: [['Papa, tu es prêt ?', 'Prêt ? Je suis né prêt !']], but: [['Papa, le ballon est derrière toi !', 'J’avais le soleil dans les yeux !'], ['Papa, tu ranges les ballons !', 'On refait un match ?']], arret: [['Pas mal… pour un papa.', 'Et encore, je m’échauffe !']] },
   maman: { arrivee: [['Maman, pas de cadeau, hein ?', 'Tu as rangé ta chambre ?']], but: [['Maman… allez hop… encore un but !', 'Celui-là, je te l’ai laissé !']], arret: [['Maman ! C’était mon plus beau tir !', 'Et moi, mon plus bel arrêt !']] },
-  eau: [['Mamie, je n’ai pas soif… merci.', 'Alors prends ce ballon !']], meche: [['Mamie, pas devant tout le stade !', 'Voilà, tu es tout beau !']], bisou: [['Mamie, je suis en plein match !', 'Un tout petit, alors !']],
+  eau: [['Mamie, je n’ai pas soif… merci.', 'Alors prends ce ballon !'], ['Mamie, encore de l’eau ?', 'Un champion, ça boit !']], meche: [['Mamie, pas devant tout le stade !', 'Voilà, tu es tout beau !'], ['Mamie, ma mèche va très bien !', 'Laisse faire mamie !']], bisou: [['Mamie, je suis en plein match !', 'Un tout petit, alors !'], ['Mamie, tout Lisbonne regarde !', 'Tant mieux !']],
 };
 let tour = 0;
 // Charlie n'est pas de la famille : avec lui, seule la réponse s'affiche
@@ -83,9 +93,9 @@ function evenements() {
     if (n === 'ko') effets.push({ texte: v > 1 ? `COMBO ×${v}` : 'K.O. !', x, y: y - 40, t: 1 });
     if (n === 'mat') { effets.push({ texte: '+' + v, x: x + 40, y, t: 1.4 }); }
     if (n === 'mamie') parler(REPLIQUES[v], 'mamie');
-    if (n === 'but1') { bulle = { texte: v > 1 ? `BUT ! ${v} !` : 'BUT !', t: 1.6 }; parler(REPLIQUES[S.N.gardien].but, 'gardien'); }
-    if (n === 'arret') parler(REPLIQUES[S.N.gardien].arret, 'gardien');
-    if (n === 'seance') { bulle = { texte: v > 1 ? `${v} ballons = ${v} tirs au but !` : '1 ballon = 1 seul tir au but !', t: 2.6 }; parler(REPLIQUES[S.N.gardien].arrivee, 'gardien'); }
+    if (n === 'but1') { bulle = { texte: v > 1 ? `BUT ! ${v} !` : 'BUT !', t: 1.6 }; parler(REPLIQUES[quiGarde()].but, 'gardien'); }
+    if (n === 'arret') parler(REPLIQUES[quiGarde()].arret, 'gardien');
+    if (n === 'seance') { bulle = { texte: v > 1 ? `${v} ballons = ${v} tirs au but !` : '1 ballon = 1 seul tir au but !', t: 2.6 }; parler(REPLIQUES[quiGarde()].arrivee, 'gardien'); }
     if (n === 'demuni') bulle = { texte: 'Pas de ballon, pas de tir ! Recule en chercher.', t: 2.4 };
     if (n === 'rate') bulle = { texte: 'Raté ! Recule chercher des ballons.', t: 2.4 };
     if (TEXTES[n]) effets.push({ texte: TEXTES[n], x, y: y - 40, t: 1 });
@@ -111,13 +121,14 @@ function zone(p) {
 function action(p) { // écrans titre, carte, pause et fin
   if (etat === 'titre' && p && p.y < 265 && scores.length) etat = 'scores';
   else if (etat === 'scores') etat = 'titre';
+  else if (etat === 'titre' && p && p.y > 642 && suite) reprendre();
   else if (etat === 'titre') { partie = Date.now(); if (p) heros = p.x < W / 2 ? 'come' : 'charlie'; bilan = { secrets: 0, buts: 0 }; lancer(0); }
   else if (etat === 'carte') return true;
   else if (etat === 'pause') etat = 'jeu';
   else if (etat === 'fete') { if (carteT < -2) etat = 'scores'; }
   else if (S.fini && S.finT > 1.5) {
     bilan.secrets += S.secrets.size; bilan.buts += S.gardien.buts;
-    if (S.N.dernier) { etat = 'fete'; carteT = 0; dialogue = []; bulle = null; } else lancer(S.n + 1, { score: S.score, pieces: S.pieces, tenus: S.c.tenus });
+    if (S.N.dernier) { garderSuite(null); etat = 'fete'; carteT = 0; dialogue = []; bulle = null; } else { const garde = { score: S.score, pieces: S.pieces, tenus: S.c.tenus }; garderSuite({ n: S.n + 1, garde, heros, partie, bilan: { ...bilan } }); lancer(S.n + 1, garde); }
   } else return false;
   return true;
 }
@@ -210,7 +221,7 @@ function famille() {
   if (!S.zone) { const g = { eau: 'mamie_eau', meche: 'mamie_meche', bisou: 'mamie_bisou' }[a.geste], n = a.t > 0 ? g : ['mamie_bras', 'mamie_bravo', 'mamie_crie', 'mamie_bravo'][Math.floor(S.t * 2.5) % 4]; pose('autres', n, a.x, y - (a.t <= 0 && n === 'mamie_bras' ? 8 : 0), 0.5, a.t > 0 && S.c.x < a.x); }
   if (!S.N.but || S.zone) return;
   const g = S.gardien, n = S.fini || g.battu > 0 ? 'battu' : g.y < SOL * TILE ? 'saut' : g.joie > 0 ? 'content' : ['pret', 'gauche', 'pret', 'droite'][Math.floor(S.t * 4) % 4];
-  ombre(g.x, y); pose('autres', S.N.gardien + '_' + n, g.x, g.y + 3, S.N.gardien === 'maman' ? 0.56 : 0.5);
+  ombre(g.x, y); pose('autres', quiGarde() + '_' + n, g.x, g.y + 3, quiGarde() === 'maman' ? 0.56 : 0.5);
 }
 function ombre(x, y) { ctx.fillStyle = 'rgba(20,10,30,.25)'; ctx.beginPath(); ctx.ellipse(x, y - 1, 40, 7, 0, 0, 7); ctx.fill(); }
 function objets() {
@@ -303,7 +314,8 @@ function paroles(q) {
 function ecranTitre(now) {
   fond('stade', 540 + Math.sin(now / 9000) * 200); voile(0.28); texte('CÔME', W / 2, 150, 130, JAUNE); texte('le roi du jongle', W / 2, 208, 40); if (scores.length) texte(`★ Record : ${scores[0].score} · voir les scores`, W / 2, 252, 26, JAUNE); texte('Choisis ton joueur', W / 2, 292, 30, '#fff');
   for (const [i, n] of ['come', 'charlie'].entries()) { const x = W / 2 + (i ? 190 : -190), a = heros === n; ctx.fillStyle = a ? 'rgba(255,198,26,.92)' : 'rgba(18,38,63,.72)'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 6; ctx.beginPath(); ctx.roundRect(x - 150, 308, 300, 330, 28); ctx.fill(); ctx.stroke(); pose(n, a ? 'victoire' : 'face', x, 575 - (a ? Math.abs(Math.sin(now / 260)) * 14 : 0), 0.8); texte(i ? 'CHARLIE' : 'CÔME', x, 622, 34); }
-  texte(matchMedia('(pointer: coarse)').matches ? 'Touche ton joueur pour commencer' : 'Clavier : flèches, Espace, X pour tirer', W / 2, 690, 20);
+  if (suite) { ctx.fillStyle = '#e8352f'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.beginPath(); ctx.roundRect(W / 2 - 300, 650, 600, 60, 30); ctx.fill(); ctx.stroke(); texte(`▶ Reprendre : ${NIVEAUX[suite.n].id} ${NIVEAUX[suite.n].nom}`, W / 2, 690, 28); }
+  else texte(matchMedia('(pointer: coarse)').matches ? 'Touche ton joueur pour commencer' : 'Clavier : flèches, Espace, X pour tirer', W / 2, 690, 20);
 }
 function ecranScores() {
   fond('stade', 540); voile(0.5); texte('MEILLEURS SCORES', W / 2, 130, 72, JAUNE);
@@ -314,12 +326,12 @@ function ecranScores() {
   }
   texte('Touche pour revenir', W / 2, 682, 28);
 }
-function ecranCarte() { ctx.fillStyle = '#12142e'; ctx.fillRect(0, 0, W, H); texte('NIVEAU ' + S.N.id, W / 2, 220, 74, JAUNE); texte(S.N.nom, W / 2, 290, 44); pose(heros, 'debout', W / 2 - 60, 500, 0.6); texte('× ' + S.c.tenus, W / 2 + 82, 450, 46); ballon(W / 2 + 20, 434, 24); }
+function ecranCarte() { if (voyage()) { fond('route', 400 + (2.8 - carteT) * 170); voile(0.45); texte('En route pour…', W / 2, 130, 40); } else { ctx.fillStyle = '#12142e'; ctx.fillRect(0, 0, W, H); } texte('NIVEAU ' + S.N.id, W / 2, 220, 74, JAUNE); texte(S.N.nom, W / 2, 290, 44); pose(heros, 'debout', W / 2 - 60, 500, 0.6); texte('× ' + S.c.tenus, W / 2 + 82, 450, 46); ballon(W / 2 + 20, 434, 24); }
 function ecranFete(now) {
-  fond('stade', 540); voile(0.25); for (let i = 0; i < 70; i++) { ctx.fillStyle = ['#ff4d4d', JAUNE, '#fff', '#3fa7ff', '#58d06b'][i % 5]; ctx.fillRect((i * 197 + Math.sin(now / 700 + i) * 40) % W, (i * 91 + now * (0.08 + (i % 5) * 0.02)) % H, 11, 11); }
+  fond('lisbonne', 540); voile(0.25); for (let i = 0; i < 70; i++) { ctx.fillStyle = ['#ff4d4d', JAUNE, '#fff', '#3fa7ff', '#58d06b'][i % 5]; ctx.fillRect((i * 197 + Math.sin(now / 700 + i) * 40) % W, (i * 91 + now * (0.08 + (i % 5) * 0.02)) % H, 11, 11); }
   texte('JOYEUX ANNIVERSAIRE', W / 2, 130, 74, JAUNE); texte('CÔME !', W / 2, 225, 100, JAUNE); texte('10 ans, champion du jongle', W / 2, 285, 40);
   const h = i => Math.abs(Math.sin(now / 280 + i)) * 20, y = 610; for (const [i, [a, n, k]] of [['autres', 'mamie_bras', 0.62], ['autres', 'maman_content', 0.7], ['come', 'victoire', 0.8], ['autres', 'papa_content', 0.62], ['charlie', 'victoire', 0.62]].entries()) pose(a, n, W / 2 + (i - 2) * 185, y - h(i), k);
-  texte(`${S.score} points · ${S.pieces} médailles · ${bilan.secrets} secrets sur ${NIVEAUX.reduce((q, N) => q + N.secrets, 0)} · ${bilan.buts} buts`, W / 2, 680, 28);
+  texte(`${S.score} points · ${S.pieces} médailles · ${bilan.secrets} secret${bilan.secrets > 1 ? 's' : ''} sur ${NIVEAUX.reduce((q, N) => q + N.secrets, 0)} · ${bilan.buts} but${bilan.buts > 1 ? 's' : ''}`, W / 2, 680, 28);
 }
 let avant = 0, reste = 0;
 function boucle(now) {
