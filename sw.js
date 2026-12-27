@@ -1,6 +1,6 @@
 // Réseau d'abord : une mise à jour arrive tout de suite ; le cache ne sert que hors connexion.
 // À chaque publication : monter le numéro, sinon l'appli installée ne se recharge pas.
-const CACHE = 'come-v7';
+const CACHE = 'come-v8';
 const FICHIERS = [
   "./",
   "./index.html",
@@ -20,7 +20,9 @@ const FICHIERS = [
   "./assets/sons/bus.mp3",
   "./assets/sons/but.mp3",
   "./assets/sons/chute.mp3",
+  "./assets/sons/chants.mp3",
   "./assets/sons/clameur.mp3",
+  "./assets/sons/france.mp3",
   "./assets/sons/goal.mp3",
   "./assets/sons/jambes.mp3",
   "./assets/sons/stade.mp3",

@@ -18,7 +18,9 @@ def egal(x):   # brouhaha régulier : on efface les grandes vagues de volume
     w = int(1.2 * SR); e = np.sqrt(np.convolve(np.pad(x ** 2, (w // 2, w - w // 2 - 1), 'edge'), np.ones(w) / w, 'valid')); return x / (e + 1e-4) ** 0.8
 def ecrire(nom, x, debit='64k'):
     subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', '-map_metadata', '-1', '-b:a', debit, os.path.join(S, nom + '.mp3')], input=x.astype(np.float32).tobytes(), check=True); print(nom, round(len(x) / SR, 2), 's')
-ecrire('goal', niveau(fondu(lire('But', 0.88, 11.0), 0.02, 0.8), -15))   # la suite de l'original n'est pas pour le jeu : ne jamais couper après 11 s
+# le cri dure 10 s : on en retire le milieu, tenu sur la même note, pour garder le début et la fin
+cri, suite, n = lire('But', 0.88, 6.0), lire('But', 10.5, 13.05), int(0.4 * SR); k = np.sqrt(np.linspace(0, 1, n))
+ecrire('goal', niveau(fondu(np.concatenate([cri[:-n], cri[-n:] * k[::-1] + suite[:n] * k, suite[n:]]), 0.02, 0.15), -15))
 ecrire('chute', niveau(fondu(lire('Chute', 0.76, 3.85), 0.01, 0.15), -15))
 ecrire('but', niveau(fondu(lire('Come 1', 0.68, 1.62), 0.01, 0.08), -15))
 ecrire('bienjoue', niveau(fondu(lire('Come 1', 2.26, 3.16), 0.01, 0.06), -15))
@@ -28,6 +30,9 @@ ecrire('jambes', niveau(fondu(lire('Come 2', 6.5, 8.92), 0.01, 0.08), -15))
 stade = lire('SFX', 0.4, 13.4)
 ecrire('stade', boucle(niveau(egal(stade), -17), 2.5))
 ecrire('clameur', niveau(fondu(lire('SFX', 0.5, 5.6), 0.25, 2.2), -14))
+# ambiances de match, coupées à la longueur exacte de leur refrain pour rester en rythme
+ecrire('chants', boucle(niveau(lire('ambiance match de foot.', 0.3, 0.3 + 16.812 + 1.5), -17), 1.5))
+ecrire('france', boucle(niveau(lire('ambiance match de foot,', 0.3, 0.3 + 17.351 + 0.8), -17), 0.8))
 # périphérique enregistré en roulant : gardé grave et sourd, comme un gros véhicule qui passe
 ecrire('bus', boucle(niveau(egal(lire('bruit', 34, 49, 'highpass=f=70,lowpass=f=950')), -17), 2))
 # la tribune : « Allez Côme ! » répété par 28 voix un peu décalées, plus graves ou plus aiguës

@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = 7;   // même numéro que le cache de sw.js, vérifié par tests.js
+const VERSION = 8;   // même numéro que le cache de sw.js, vérifié par tests.js
 const { TILE, ROWS, SOL, COLS, BMAX, T, NIVEAUX } = G;
 const H = 720, ENCRE = '#1d1026', IVOIRE = '#fff6e0', JAUNE = '#ffc61a', BLEU = '#0b6fe0';
 const cv = document.getElementById('jeu'), ctx = cv.getContext('2d');
@@ -108,9 +108,9 @@ function souffle(d, v) {
 let muet = false; try { muet = localStorage.getItem('come-muet') === '1'; } catch (e) { /* stockage refusé */ }
 // ---------- Supporters ----------
 // Vrais sons, coupés par sons.py. Un nombre = longueur d'une boucle, en secondes.
-const VOIX = {}, foule = { pret: false }, BOUCLES = { stade: 10.5, bus: 13, tribune: 8.48, tribune2: 5.6 };
+const VOIX = {}, foule = { pret: false }, BOUCLES = { stade: 10.5, bus: 13, tribune: 8.48, tribune2: 5.6, chants: 16.812, france: 17.351 };
 let sonsLus = false, creux = 0;
-{ const lecteur = window.OfflineAudioContext || window.webkitOfflineAudioContext, noms = ['stade', 'clameur', 'tribune', 'tribune2', 'bus', 'goal', 'but', 'chute', 'bienjoue', 'allez', 'allezcome', 'jambes'];
+{ const lecteur = window.OfflineAudioContext || window.webkitOfflineAudioContext, noms = ['stade', 'chants', 'france', 'clameur', 'tribune', 'tribune2', 'bus', 'goal', 'but', 'chute', 'bienjoue', 'allez', 'allezcome', 'jambes'];
   Promise.all(noms.map(n => fetch(`assets/sons/${n}.mp3`).then(r => r.arrayBuffer()).then(d => new Promise((ok, ko) => new lecteur(1, 1, 44100).decodeAudioData(d, ok, ko))).then(b => { VOIX[n] = b; }).catch(() => { /* ce son manquera, le jeu continue */ }))).then(() => { sonsLus = true; }); }
 function joueVoix(n, v, pan = 0, vers = foule.filtre, depart = 0) {
   const s = AC.createBufferSource(), g = AC.createGain(), p = AC.createStereoPanner(), b = BOUCLES[n]; s.buffer = VOIX[n] || null; g.gain.value = v; p.pan.value = pan;
@@ -124,14 +124,17 @@ function ambiance() {   // appelée à chaque image
     const fin = AC.createDynamicsCompressor(); fin.connect(AC.destination);
     foule.filtre = AC.createBiquadFilter(); foule.filtre.type = 'lowpass'; foule.filtre.frequency.value = 9000; foule.vol = AC.createGain(); foule.vol.gain.value = 0; foule.filtre.connect(foule.vol).connect(fin);
     foule.voix = AC.createGain(); foule.voix.gain.value = 0; foule.voix.connect(fin); foule.route = AC.createGain(); foule.route.gain.value = 0; foule.route.connect(fin);
-    joueVoix('stade', 0.62, -0.7); joueVoix('stade', 0.62, 0.7, foule.filtre, 5); foule.come = joueVoix('tribune', 0); foule.charlie = joueVoix('tribune2', 0); foule.bus = joueVoix('bus', 0, 0, foule.route);
+    joueVoix('stade', 0.5, -0.7); joueVoix('stade', 0.5, 0.7, foule.filtre, 5); foule.paris = joueVoix('france', 0, -0.2); foule.ailleurs = joueVoix('chants', 0, 0.2); foule.come = joueVoix('tribune', 0); foule.charlie = joueVoix('tribune2', 0); foule.bus = joueVoix('bus', 0, 0, foule.route);
   }
   const t = AC.currentTime, coupe = muet || document.hidden, calme = etat === 'pause' || panneauOuvert(), but = etat === 'fete' || S.fini, finale = S.N.but && S.c.x > S.N.surface - 900 && !S.zone;
   const enVoix = t < parole.fin ? 0.55 : 1;   // la tribune baisse un peu quand quelqu'un parle
-  foule.vol.gain.setTargetAtTime(coupe ? 0 : calme ? 0.12 : t < creux ? 0.2 : (etat === 'titre' ? 0.55 : finale || but ? 1 : 0.75) * enVoix, t, 0.25);
+  foule.vol.gain.setTargetAtTime(coupe ? 0 : calme ? 0.12 : t < creux ? 0.2 : (etat === 'titre' ? 0.55 : finale || but ? 1 : 0.95) * enVoix, t, 0.25);
   foule.voix.gain.setTargetAtTime(coupe || calme ? 0 : 1, t, 0.05); foule.route.gain.setTargetAtTime(coupe || calme ? 0 : 1, t, 0.1);
   foule.filtre.frequency.setTargetAtTime(S.zone && etat === 'jeu' ? 420 : 9000, t, 0.2);   // depuis les vestiaires, le stade s'entend à travers le mur
   const chante = but || finale ? 0.6 : t % 34 < 8.5 ? 0.32 : 0;
+  // Paris a les tambours et les chants de France, les autres villes le leur ; ils s'effacent quand la tribune scande
+  const chant = chante ? 0.12 : 0.42, paris = S.n < 3;
+  foule.paris.g.setTargetAtTime(paris ? chant : 0, t, 0.6); foule.ailleurs.g.setTargetAtTime(paris ? 0 : chant, t, 0.6);
   foule.come.g.setTargetAtTime(heros === 'come' ? chante : 0, t, 0.5); foule.charlie.g.setTargetAtTime(heros === 'come' ? 0 : chante, t, 0.5);
   // un bus gronde quand il passe près du héros, de gauche à droite ; sur la carte du trajet, on est dedans
   let pres = 0, cote = 0;
@@ -151,7 +154,7 @@ function dire(n, urgent = false, duree = 99) {
 }
 let beaux = 0;
 const DIRE = {
-  but1: v => v % 2 ? dire('goal', true, 3.6) : dire('but', true), but: () => dire('goal', true, 7), chute: () => dire('chute', true), mat: () => dire('bienjoue', true),
+  but1: v => v % 2 ? dire('goal', true, 3.6) : dire('but', true), but: () => dire('goal', true), chute: () => dire('chute', true), mat: () => dire('bienjoue', true),
   ko: v => { if (v > 1 || ++beaux % 3 === 0) dire('bienjoue'); }, secret: () => dire('bienjoue'), super: () => dire('jambes'), fou: v => dire(v === 'turbo' ? 'jambes' : 'allez'),
   drapeau: () => dire(heros === 'come' ? 'allezcome' : 'allez'), seance: () => dire('allez'), court: () => dire('allez', true),
 };
