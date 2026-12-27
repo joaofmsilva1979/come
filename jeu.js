@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = 14;   // même numéro que le cache de sw.js, vérifié par tests.js
+const VERSION = 15;   // même numéro que le cache de sw.js, vérifié par tests.js
 const { TILE, ROWS, SOL, COLS, BMAX, T, NIVEAUX } = G;
 let H = 720; const ENCRE = '#1d1026', IVOIRE = '#fff6e0', JAUNE = '#ffc61a', BLEU = '#0b6fe0';
 const cv = document.getElementById('jeu'), ctx = cv.getContext('2d');
@@ -69,7 +69,32 @@ function banderole(x, y, t) {
 
 let gel = 0, tasse = 0, enLair = false;
 let enAccueil = null, S = G.nouvelle(), etat = 'titre', effets = [], bulle = null, secousse = 0, carteT = 0, dialogue = [], bilan = { secrets: 0, buts: 0 };
-function lancer(n, garde) { taire(); S = G.nouvelle(n, garde); effets = []; bulle = null; dialogue = []; etat = 'carte'; carteT = voyage() ? 3.2 : 2.6; }
+// ---------- Histoire : le Ballon d'Or volé ----------
+let recit = null;
+const LUI = () => heros === 'charlie' ? 'Charlie' : 'Côme';
+const PAGES = {
+  debut: [
+    { decor: 'jardin', textes: ['Côme a 10 ans !', 'Toute la famille lui offre un Ballon d’Or.'], qui: [['autres', 'mamie_bravo', -330, 0.8], ['autres', 'maman_content', -165, 0.8], ['come', 'victoire', 0, 0.95], ['autres', 'papa_content', 185, 0.75]], or: [0, 235] },
+    { decor: 'route', textes: ['Mais deux voleurs l’attrapent…', '… et sautent dans le bus des supporters !'], qui: [['come', 'touche', -330, 0.8], ['autres', 'chino_course1', 90, 0.8], ['autres', 'wick_course2', 300, 0.8]], or: [385, 300], bouge: 1 },
+    { decor: 'parvis', textes: [], qui: [['charlie', 'victoire', -170, 0.85], ['come', 'elan', 60, 0.9], ['autres', 'mamie_crie', 290, 0.78]] },
+  ],
+  fin: [{ decor: 'lisbonne', textes: ['Les voleurs rendent le Ballon d’Or !', '« Bien joué, champion. Et joyeux anniversaire ! »'], qui: [['autres', 'wick_face', -330, 0.75], ['autres', 'chino_face', -190, 0.75], ['come', 'victoire', 60, 0.95], ['charlie', 'victoire', 250, 0.8]], or: [60, 215] }],
+};
+const PISTES = { '2-1': 'Le Ballon d’Or est passé par Barcelone !', '3-1': 'Des supporters l’ont vu à Madrid !', '4-1': 'Il est à Lisbonne. Va le chercher !' };
+function raconter(nom, puis) { toutLacher(); taire(); recit = { pages: PAGES[nom], i: 0, t: 0, puis }; etat = 'recit'; SONS.or(); }
+function tournerPage(p) {
+  if (p && p.x > W - SR - 230 && p.y < 110) { recit.puis(); return; }
+  if (recit.t < 0.5) return; if (++recit.i >= recit.pages.length) recit.puis(); else { recit.t = 0; SONS.porte(); }
+}
+function ecranRecit(dt, now) {
+  recit.t += dt; const g = recit.pages[recit.i], M = W / 2, x0 = g.bouge ? recit.t * 60 : 0; if (g.decor === 'jardin') fond('stade', 540); else fond(g.decor, 400 + x0); voile(0.22);
+  for (const [i, [a, n, x, k]] of g.qui.entries()) pose(a, n, M + x + (g.bouge && i ? x0 : 0), 610 - Math.abs(Math.sin(now / 260 + i)) * 14, k);
+  if (g.or) { const x = M + g.or[0] + x0, y = g.or[1] + Math.sin(now / 300) * 6; etoile(x, y, 62, 'rgba(255,255,255,.55)'); ballon(x, y, 36, now / 900, JAUNE); }
+  const l = g.textes.length ? g.textes : [heros === 'charlie' ? 'Charlie part l’aider à le reprendre,' : 'Côme part le reprendre,', 'de Paris à Lisbonne. Allez !'];
+  l.forEach((q, i) => texte(q, M, 92 + i * 58, i ? 36 : 50, i ? IVOIRE : JAUNE)); if (recit.pages.length > 1) texte('Passer ▸▸', W - SR - 30, 60, 24, IVOIRE, 'right');
+  if (recit.t > 0.8) texte('Touche pour continuer', M, 690, 28);
+}
+function lancer(n, garde) { taire(); S = G.nouvelle(n, { diff: progres.diff, ...garde }); S.pieces0 = S.pieces; effets = []; bulle = null; dialogue = []; etat = 'carte'; carteT = voyage() ? 4.4 : 2.6; }
 const voyage = () => S.N.id.endsWith('-1') && S.n > 0;   // nouvelle ville : on prend le bus
 // à Lisbonne, papa et maman se relaient après chaque but ; celui qui vient d'encaisser reste le temps de bouder
 const quiGarde = () => S.N.duo ? ['papa', 'maman'][Math.max(0, S.gardien.buts - (S.fini || S.gardien.battu > 0 ? 1 : 0)) % 2] : S.N.gardien;
@@ -93,19 +118,22 @@ let suite = null;
 try { const q = JSON.parse(localStorage.getItem(CLE_SUITE)); if (q && q.garde && q.bilan) { q.n = NIVEAUX.findIndex(N => N.id === (q.id || ['1-1', '1-2', '1-3', '2-1', '3-1', '4-1'][q.n])); if (q.n > 0) suite = q; } } catch (e) { /* idem */ }
 function garderSuite(q) { suite = q; try { if (q) localStorage.setItem(CLE_SUITE, JSON.stringify(q)); else localStorage.removeItem(CLE_SUITE); } catch (e) { /* idem */ } }
 // recommencer rend le score et les ballons du début du niveau, pas ceux perdus depuis
-function recommencer() { toutLacher(); lancer(S.n, suite && suite.n === S.n ? suite.garde : {}); }
+function recommencer() { toutLacher(); lancer(S.n, { ...(suite && suite.n === S.n ? suite.garde : {}), diff: S.diff, dur: S.dur }); }
 function arreter() { toutLacher(); taire(); S = G.nouvelle(); effets = []; bulle = null; dialogue = []; etat = 'titre'; }
 function reprendre() { heros = suite.heros === 'charlie' ? 'charlie' : 'come'; partie = suite.partie; bilan = { ...suite.bilan }; lancer(suite.n, suite.garde); }
 
 // ---------- Répliques ----------
 const REPLIQUES = {
-  papa: { arrivee: [['Papa, tu es prêt ?', 'Prêt ? Je suis né prêt !']], but: [['Papa, le ballon est derrière toi !', 'J’avais le soleil dans les yeux !'], ['Papa, tu ranges les ballons !', 'On refait un match ?']], arret: [['Pas mal… pour un papa.', 'Et encore, je m’échauffe !']] },
-  maman: { arrivee: [['Maman, pas de cadeau, hein ?', 'Tu as rangé ta chambre ?']], but: [['Maman… allez hop… encore un but !', 'Celui-là, je te l’ai laissé !']], arret: [['Maman ! C’était mon plus beau tir !', 'Et moi, mon plus bel arrêt !']] },
+  papa: { arrivee: [['Papa, tu es prêt ?', 'Prêt ? Je suis né prêt !'], ['Encore toi, papa ?', 'J’ai pris le bus d’avant !'], ['Papa, laisse-moi passer !', 'Marque d’abord, champion !']], but: [['Papa, le ballon est derrière toi !', 'J’avais le soleil dans les yeux !'], ['Papa, tu ranges les ballons !', 'On refait un match ?'], ['Papa, elle était belle, hein ?', 'Je regardais les pigeons !']], arret: [['Pas mal… pour un papa.', 'Et encore, je m’échauffe !'], ['Papa, tu triches !', 'Non, j’ai de grands bras !']] },
+  maman: { arrivee: [['Maman, pas de cadeau, hein ?', 'Tu as rangé ta chambre ?'], ['Maman, tu me suis partout ?', 'Toujours ! Tu as pris ton pull ?'], ['Maman, tu as vu les fantômes ?', 'Ta chambre fait plus peur !']], but: [['Maman… allez hop… encore un but !', 'Celui-là, je te l’ai laissé !'], ['Maman, tu l’as vu passer ?', 'J’ai cligné des yeux !']], arret: [['Maman ! C’était mon plus beau tir !', 'Et moi, mon plus bel arrêt !'], ['Encore arrêté ?!', 'Eh oui, quels réflexes !']] },
+  aide: [['Mamie, c’est dur !', 'Tiens, mon brassard magique !'], ['Encore toi, mamie ?', 'Mamie veille au grain !']],
   eau: [['Mamie, je n’ai pas soif… merci.', 'Alors prends ce ballon !'], ['Mamie, encore de l’eau ?', 'Un champion, ça boit !']], meche: [['Mamie, pas devant tout le stade !', 'Voilà, tu es tout beau !'], ['Mamie, ma mèche va très bien !', 'Laisse faire mamie !']], bisou: [['Mamie, je suis en plein match !', 'Un tout petit, alors !'], ['Mamie, tout Lisbonne regarde !', 'Tant mieux !']],
 };
-let tour = 0;
+const tours = new Map();   // chaque liste avance à son rythme : pas deux fois de suite la même phrase
+// à chaque retrouvaille avec papa ou maman, une autre phrase, même après avoir fermé le jeu
+const rencontre = () => NIVEAUX.slice(0, S.n).filter(N => N.gardien === quiGarde()).length;
 // Charlie n'est pas de la famille : avec lui, seule la réponse s'affiche
-function parler(paires, qui) { const [a, b] = paires[tour++ % paires.length]; dialogue = heros === 'come' ? [{ qui: 'heros', texte: a, t: 1.7 }, { qui, texte: b, t: 1.9 }] : [{ qui, texte: b, t: 1.9 }]; }
+function parler(paires, qui, i = tours.get(paires) || 0) { tours.set(paires, i + 1); const [a, b] = paires[i % paires.length]; dialogue = heros === 'come' ? [{ qui: 'heros', texte: a, t: 1.7 }, { qui, texte: b, t: 1.9 }] : [{ qui, texte: b, t: 1.9 }]; }
 
 // ---------- Son ----------
 let AC = null;
@@ -194,21 +222,25 @@ const SONS = {
   jet: () => souffle(0.6, 0.16), canon: () => note(160, 45, 0.22, 'triangle', 0.35), craque: () => note(200, 90, 0.18, 'sawtooth', 0.06), pan: () => note(420, 90, 0.2, 'sawtooth', 0.1), court: () => melodie([220, 220, 220, 294], 0.12), eclate: () => { note(120, 35, 0.6, 'triangle', 0.45); melodie([523, 784, 1047], 0.09); },
   fou: () => melodie([523, 659, 784, 1047, 1319, 1568], 0.06), finfou: () => note(900, 300, 0.3), casse: () => note(130, 40, 0.35, 'triangle', 0.4),
   charge: () => melodie([262, 330, 392], 0.07), lance: () => { note(150, 40, 0.35, 'triangle', 0.45); note(300, 1300, 0.5, 'square', 0.05); }, nuage: () => note(260, 760, 0.2, 'triangle', 0.18), aile: () => souffle(0.16, 0.12), perdu: () => melodie([880, 740, 880, 740, 880, 740], 0.09),
-  bloc: () => note(240, 160, 0.12), arret: () => note(260, 120, 0.2, 'triangle', 0.25), but1: () => melodie([523, 659, 784, 1047], 0.09), mat: () => melodie([392, 523, 659, 784, 1047, 1319], 0.1), mamie: () => melodie([660, 784, 660, 880], 0.08),
+  bloc: () => note(240, 160, 0.12), arret: () => note(260, 120, 0.2, 'triangle', 0.25), but1: () => melodie([523, 659, 784, 1047], 0.09), mat: () => melodie([392, 523, 659, 784, 1047, 1319], 0.1), mamie: () => melodie([660, 784, 660, 880], 0.08), aide: () => melodie([660, 784, 660, 880], 0.08), dribble: () => souffle(0.2, 0.12), pont: () => melodie([523, 784, 1047], 0.06), geste: () => note(420, 620, 0.12, 'triangle', 0.14), rattrape: () => note(180, 900, 0.3),
 };
 const FOUS = { pluie: 'MOMENT FOU : il pleut des médailles !', lune: 'MOMENT FOU : comme sur la Lune !', ombres: 'MOMENT FOU : extinction des feux !', turbo: 'MOMENT FOU : turbo, rien ne t’arrête !', geant: 'MOMENT FOU : GÉANT ! Écrase les pièges !', mini: 'MOMENT FOU : MINUSCULE ! File dans le trou de souris !', aimant: 'MOMENT FOU : aimant à médailles !', ailes: 'MOMENT FOU : des AILES ! Tape SAUT pour voler !' };
-const TEXTES = { casse: 'CRAC ! +100', pan: '+50', eclate: 'OUF ! +300', choc: 'Encore un !', secret: 'SECRET !', caisse: 'Surprise !', or: 'BALLON D’OR : INVINCIBLE !', brassard: 'Brassard : protégé une fois', brassardPerdu: 'Protégé !', bonus25: '25 médailles : +1 ballon', porte: 'Hop, passage !', lance: 'BOUM !', perdu: 'Hihihi !', sonne: 'Carton rouge !', arret: 'Arrêt !', super: 'RETOURNÉ !', drapeau: 'Point de reprise' };
+const CRIS = { ronaldo: ['SIUUU !', 'Regardez-moi !'], mbappe: ['Trop lent !', 'Zoum !'], lamine: ['Raté !', 'Hop !'], chino: ['MEUUUH !', 'Dégage !'], wick: ['Viens…', 'Mauvaise idée.'], jim: ['Tacle !', 'À moi !'], michael: ['Tacle !', 'Je l’ai !'], simon: ['Glissade !', 'Bouge pas !'] };
+const TEXTES = { casse: 'CRAC ! +100', pan: '+50', eclate: 'OUF ! +300', choc: 'Encore un !', secret: 'SECRET !', caisse: 'Surprise !', or: 'BALLON D’OR : INVINCIBLE !', brassard: 'Brassard : protégé une fois', brassardPerdu: 'Protégé !', rattrape: 'Merci mamie !', pont: 'PETIT PONT ! +150', bonus25: '25 médailles : +1 ballon', porte: 'Hop, passage !', lance: 'BOUM !', perdu: 'Hihihi !', sonne: 'Carton rouge !', arret: 'Arrêt !', super: 'RETOURNÉ !', drapeau: 'Point de reprise' };
 function evenements() {
   for (const [n, x, y, v] of S.ev) {
     if (SONS[n]) SONS[n]();
     if (FOULE[n]) reaction(...FOULE[n]);
     if (DIRE[n]) DIRE[n](n === 'ko' || n === 'but1' || n === 'fou' ? v : 0);
     if (n === 'ko') effets.push({ texte: v > 1 ? `COMBO ×${v}` : 'K.O. !', x, y: y - 40, t: 1 });
+    if (n === 'combo') geste(v, x, y);
+    if (n === 'pont') geste('pont');
+    if (n === 'geste') { const l = CRIS[v]; if (l) effets.push({ texte: l[Math.floor(Math.random() * l.length)], x, y: y - 62, t: 0.9, s: 26, c: '#ff8a7a' }); }
     if (n === 'mat') { effets.push({ texte: '+' + v, x: x + 40, y, t: 1.4 }); }
     if (n === 'mamie') parler(REPLIQUES[v], 'mamie');
     if (n === 'but1') { bulle = { texte: v > 1 ? `BUT ! ${v} !` : 'BUT !', t: 1.6 }; parler(REPLIQUES[quiGarde()].but, 'gardien'); }
     if (n === 'arret') parler(REPLIQUES[quiGarde()].arret, 'gardien');
-    if (n === 'seance') { bulle = { texte: v > 1 ? `${v} ballons = ${v} tirs au but !` : '1 ballon = 1 seul tir au but !', t: 2.6 }; parler(REPLIQUES[quiGarde()].arrivee, 'gardien'); }
+    if (n === 'seance') { bulle = { texte: v > 1 ? `${v} ballons = ${v} tirs au but !` : '1 ballon = 1 seul tir au but !', t: 2.6 }; parler(REPLIQUES[quiGarde()].arrivee, 'gardien', rencontre()); }
     if (n === 'demuni') bulle = { texte: 'Pas de ballon, pas de tir ! Recule en chercher.', t: 2.4 };
     if (n === 'rate') bulle = { texte: 'Raté ! Recule chercher des ballons.', t: 2.4 };
     if (TEXTES[n]) effets.push({ texte: TEXTES[n], x, y: y - 40, t: 1 });
@@ -221,13 +253,16 @@ function evenements() {
     if (n === 'lance') { secousse = 0.2; reaction('clameur', 0.35); }
     if (n === 'vide') bulle = { texte: 'Plus de ballon ! Recule en chercher.', t: 2 };
     if (n === 'reprise') bulle = { texte: 'On repart du drapeau !', t: 1.8 };
+    if (n === 'aide') { bulle = { texte: 'Brassard de mamie : il te sauve une fois, même d’une chute !', t: 3.4 }; parler(REPLIQUES.aide, 'aide'); }
   }
   S.ev.length = 0;
 }
 
 // ---------- Commandes ----------
 const clav = { g: false, d: false, s: false }, doigts = new Map();
-let sautAppui = false, tirAppui = false;
+let sautAppui = false, tirAppui = false, combo = null, touches = [];
+// les suites de touches rapides déclenchent les gestes (G.combo) ; une suite réussie ne sert qu'une fois
+function noterTouche(z) { if (etat !== 'jeu') return; touches = [...touches.slice(-2), { z, t: performance.now() }]; const q = G.combo(touches); if (q) { combo = q; touches = []; } }
 const BTN = () => ({ g: { x: SL + 92, y: 622, r: 64 }, d: { x: SL + 250, y: 622, r: 64 }, saut: { x: W - SR - 92, y: 610, r: 74 }, tir: { x: W - SR - 262, y: 632, r: 66 } });
 const PAUSE = () => ({ x: W - SR - 56, y: 56, r: 48 });
 const versJeu = e => ({ x: (e.clientX - offX) / ech, y: (e.clientY - offY) / ech });
@@ -240,13 +275,16 @@ function action(p) { // écrans titre, carte, pause et fin
   if (etat === 'titre' && p && p.y < 262 && scores.length) etat = 'scores';
   else if (etat === 'scores') etat = 'titre';
   else if (etat === 'titre' && p && p.y > 642 && suite) reprendre();
-  else if (etat === 'titre') { if (p) heros = p.x < W / 2 + 52 ? 'come' : 'charlie'; if (!reglesVues()) { ouvrirRegles(true); return true; } partie = Date.now(); bilan = { secrets: 0, buts: 0 }; lancer(0); }
+  else if (etat === 'titre') { if (p) heros = p.x < W / 2 + 52 ? 'come' : 'charlie'; if (!reglesVues()) { ouvrirRegles(true); return true; } SONS.toc(); aller('niveaux'); }
+  else if (etat === 'anniv') souffler(p);
+  else if (['niveaux', 'gain', 'pochette', 'album', 'gestes'].includes(etat)) toucherEcran(p);
+  else if (etat === 'recit') tournerPage(p);
   else if (etat === 'carte') return true;
   else if (etat === 'pause') { if (!p) etat = 'jeu'; }   // au doigt, seuls les boutons agissent
   else if (etat === 'fete') { if (carteT < -2) etat = 'scores'; }
   else if (S.fini && S.finT > 1.5) {
     bilan.secrets += S.secrets.size; bilan.buts += S.gardien.buts;
-    if (S.N.dernier) { garderSuite(null); etat = 'fete'; carteT = 0; dialogue = []; bulle = null; } else { const garde = { score: S.score, pieces: S.pieces, tenus: S.c.tenus }; garderSuite({ n: S.n + 1, id: NIVEAUX[S.n + 1].id, garde, heros, partie, bilan: { ...bilan } }); lancer(S.n + 1, garde); }
+    gagnerNiveau(() => { if (S.N.dernier) { garderSuite(null); dialogue = []; bulle = null; raconter('fin', () => { etat = 'fete'; carteT = 0; }); } else { const garde = { score: S.score, pieces: S.pieces, tenus: S.c.tenus, diff: S.diff, dur: S.dur + (S.morts ? 0 : 0.02) }; garderSuite({ n: S.n + 1, id: NIVEAUX[S.n + 1].id, garde, heros, partie, bilan: { ...bilan } }); lancer(S.n + 1, garde); } });
   } else return false;
   return true;
 }
@@ -254,19 +292,19 @@ document.addEventListener('pointerdown', e => {
   e.preventDefault(); audio(); const p = versJeu(e), u = PAUSE(); if (etat === 'tirs') { doigtBas(p, e); return; }
   if (action(p)) return;
   if (Math.hypot(p.x - u.x, p.y - u.y) < u.r + 8) { etat = 'pause'; toutLacher(); return; }
-  const z = zone(p); doigts.set(e.pointerId, z);
+  const z = zone(p); doigts.set(e.pointerId, z); noterTouche(z);
   // mémorisé tout de suite : un toucher très bref compte quand même
   if (z === 'saut') sautAppui = true; if (z === 'tir') tirAppui = true;
 });
 document.addEventListener('pointermove', e => {
   if (etat === 'tirs') { doigtBouge(e); return; }
   const a = doigts.get(e.pointerId); if (a !== 'g' && a !== 'd') return;
-  const z = zone(versJeu(e)); if (z === 'g' || z === 'd') doigts.set(e.pointerId, z);
+  const z = zone(versJeu(e)); if ((z === 'g' || z === 'd') && z !== a) { doigts.set(e.pointerId, z); noterTouche(z); }
 });
 for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, e => { doigts.delete(e.pointerId); if (etat === 'tirs') doigtHaut(e, n === 'pointercancel'); });
 for (const n of ['touchstart', 'touchmove', 'gesturestart', 'dblclick', 'contextmenu', 'selectstart']) document.addEventListener(n, e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
 addEventListener('touchend', audio);
-function toutLacher() { doigts.clear(); clav.g = clav.d = clav.s = false; sautAppui = tirAppui = false; }
+function toutLacher() { doigts.clear(); clav.g = clav.d = clav.s = false; sautAppui = tirAppui = false; combo = null; touches = []; }
 addEventListener('blur', toutLacher);
 document.addEventListener('visibilitychange', () => { if (AC) document.hidden ? AC.suspend() : AC.resume().catch(() => {}); if (document.hidden) { toutLacher(); if (etat === 'jeu') etat = 'pause'; } });
 const TOUCHES = { ArrowLeft: 'g', ArrowRight: 'd', ArrowUp: 's', ' ': 's' };
@@ -281,16 +319,16 @@ addEventListener('keydown', e => {
   if ('rR'.includes(e.key)) { if (etat === 'jeu' || etat === 'pause') recommencer(); return; }
   if ('pP'.includes(e.key)) { if (etat === 'jeu' || etat === 'pause') etat = etat === 'jeu' ? 'pause' : 'jeu'; return; }
   if (action()) return;
-  if (tir) tirAppui = true; else { clav[k] = true; if (k === 's') sautAppui = true; }
+  if (tir) { tirAppui = true; noterTouche('tir'); } else { clav[k] = true; noterTouche(k === 's' ? 'saut' : k); if (k === 's') sautAppui = true; }
 });
 addEventListener('keyup', e => { const k = TOUCHES[e.key]; if (k) clav[k] = false; });
 function commandes() {
-  const v = [...doigts.values()], k = { g: clav.g || v.includes('g'), d: clav.d || v.includes('d'), s: clav.s || v.includes('saut'), sautAppui, tirAppui };
-  sautAppui = tirAppui = false; return k;
+  const v = [...doigts.values()], k = { g: clav.g || v.includes('g'), d: clav.d || v.includes('d'), s: clav.s || v.includes('saut'), sautAppui, tirAppui, combo };
+  sautAppui = tirAppui = false; combo = null; return k;
 }
 
 // ---------- Dessin ----------
-function ballon(x, y, r, rot = 0, coul = '#fff') {
+function ballon(x, y, r, rot = 0, coul = peau()) {
   ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
   ctx.fillStyle = coul; ctx.strokeStyle = ENCRE; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); ctx.stroke();
   ctx.fillStyle = ENCRE; ctx.beginPath(); for (let i = 0; i < 5; i++) ctx.lineTo(Math.sin(i * 1.2566) * r * 0.42, -Math.cos(i * 1.2566) * r * 0.42); ctx.fill();
@@ -405,12 +443,13 @@ function surprises() {
     if (b.type === 'or') { ctx.globalAlpha = 0.45; etoile(b.x, b.y, 38 + Math.sin(S.t * 8) * 5, '#fff3b0'); ctx.globalAlpha = 1; ballon(b.x, b.y, 21, S.t * 2, JAUNE); }
     else { ctx.lineWidth = 4; ctx.fillStyle = JAUNE; ctx.beginPath(); ctx.roundRect(b.x - 24, b.y - 15, 48, 30, 7); ctx.fill(); ctx.stroke(); texte('C', b.x, b.y + 9, 24, '#fff'); }
   }
-  for (const o of S.ondes) { ctx.save(); ctx.translate(o.x, o.y - 30); ctx.rotate(S.t * 11 * Math.sign(o.vx)); ctx.lineWidth = 4; ctx.strokeStyle = ENCRE; ctx.fillStyle = '#ee1c25'; ctx.beginPath(); ctx.roundRect(-15, -21, 30, 42, 5); ctx.fill(); ctx.stroke(); ctx.restore(); }
+  for (const o of S.ondes) if (o.sol) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 8; ctx.globalAlpha = Math.min(1, o.vie * 2); ctx.beginPath(); ctx.arc(o.x, o.y + 6, 34, -2.6, -0.5); ctx.stroke(); ctx.globalAlpha = 1; } else { ctx.save(); ctx.translate(o.x, o.y - 30); ctx.rotate(S.t * 11 * Math.sign(o.vx)); ctx.lineWidth = 4; ctx.strokeStyle = ENCRE; ctx.fillStyle = '#ee1c25'; ctx.beginPath(); ctx.roundRect(-15, -21, 30, 42, 5); ctx.fill(); ctx.stroke(); ctx.restore(); }
   if (S.zone) { const x = (G.SORTIE + 1.4) * TILE, y = SOL * TILE; ctx.lineWidth = 5; ctx.strokeStyle = ENCRE; ctx.fillStyle = '#35c04f'; ctx.fillRect(x - 52, y - 170, 104, 170); ctx.strokeRect(x - 52, y - 170, 104, 170); texte('SORTIE', x, y - 186, 26); }
 }
 function famille() {
   const y = SOL * TILE + 3, a = S.mamie;
-  if (!S.zone) { const g = { eau: 'mamie_eau', meche: 'mamie_meche', bisou: 'mamie_bisou' }[a.geste], n = a.t > 0 ? g : ['mamie_bras', 'mamie_bravo', 'mamie_crie', 'mamie_bravo'][Math.floor(S.t * 2.5) % 4]; pose('autres', n, a.x, y - (a.t <= 0 && n === 'mamie_bras' ? 8 : 0), 0.5, a.t > 0 && S.c.x < a.x); }
+  if (S.aide) pose('autres', S.aide.t > 3.6 ? 'mamie_court1' : 'mamie_meche', S.aide.x, y, 0.5, true);
+  else if (!S.zone) { const g = { eau: 'mamie_eau', meche: 'mamie_meche', bisou: 'mamie_bisou' }[a.geste], n = a.t > 0 ? g : ['mamie_bras', 'mamie_bravo', 'mamie_crie', 'mamie_bravo'][Math.floor(S.t * 2.5) % 4]; pose('autres', n, a.x, y - (a.t <= 0 && n === 'mamie_bras' ? 8 : 0), 0.5, a.t > 0 && S.c.x < a.x); }
   if (!S.N.but || S.zone) return;
   const g = S.gardien, n = S.fini || g.battu > 0 ? 'battu' : g.y < SOL * TILE ? 'saut' : g.joie > 0 ? 'content' : ['pret', 'gauche', 'pret', 'droite'][Math.floor(S.t * 4) % 4];
   ombre(g.x, y); pose('autres', quiGarde() + '_' + n, g.x, g.y + 3, quiGarde() === 'maman' ? 0.56 : 0.5);
@@ -450,12 +489,15 @@ function mechant(m) {
   const n = m.type === 'arbitre' ? (m.charge || m.att > 1.9 ? 'face' : 'debout') : course ? ['course1', 'course2'][Math.floor(m.t * 9) % 2] : ['marche1', 'marche2'][Math.floor(m.t * 5) % 2];
   if (!m.mort) ombre(m.x, m.y + 3);
   ctx.save(); if (m.mort) { ctx.translate(m.x + m.t * 160 * -m.dir, m.y - 60 - m.t * 420 + m.t * m.t * 700); ctx.rotate(m.t * 9); ctx.globalAlpha = 1 - m.t / 0.7; pose('autres', m.qui + '_' + n, 0, 60, k, m.dir < 0); }
-  else { if (m.choc > 0 && Math.floor(m.choc * 20) % 2) ctx.globalAlpha = 0.35; pose('autres', m.qui + '_' + n, m.x + (m.choc > 0 ? Math.sin(m.choc * 60) * 5 : 0), m.y + 3, k, n !== 'face' && m.dir < 0); }
+  else { const tacle = m.ph === 'fonce' && ['jim', 'michael', 'simon', 'wick'].includes(m.qui); if (tacle) { ctx.translate(m.x, m.y); ctx.rotate(-m.dir * 0.75); ctx.translate(-m.x, -m.y); } else if (m.ph === 'elan') ctx.translate(Math.sin(m.t * 50) * 3, 0); if (m.choc > 0 && Math.floor(m.choc * 20) % 2) ctx.globalAlpha = 0.35; pose('autres', m.qui + '_' + n, m.x + (m.choc > 0 ? Math.sin(m.choc * 60) * 5 : 0), m.y + 3, k, n !== 'face' && m.dir < 0); }
   ctx.restore();
+  if (!m.mort && (m.sonne > 0 || m.ph === 'souffle')) for (let i = 0; i < 3; i++) etoile(m.x + Math.cos(m.t * 6 + i * 2.1) * 34, m.y - m.h - 26 + Math.sin(m.t * 6 + i * 2.1) * 9, 11, JAUNE);
   if (!m.mort && course) texte('!', m.x, m.y - (m.type === 'costaud' ? 195 : 165), 40, '#ff5a4d');
 }
 const PERIODE = 0.72;
 function posCome() {
+  if (S.c.geste === 'roulette') return ['face', 'gauche', 'dos', 'gauche'][Math.floor(S.t * 16) % 4];
+  if (S.c.geste === 'retourne') return S.c.gesteT > 0.25 ? 'retourne1' : 'retourne2';
   const c = S.c, ph = (S.t / PERIODE) % 1, cote = Math.floor(S.t / PERIODE) % 2;
   if (S.fini) return S.N.mat ? (c.sol ? 'victoire' : 'descend') : S.finT < 1 ? 'glissade' : 'victoire';
   if (c.geste) return c.geste;
@@ -466,7 +508,7 @@ function posCome() {
   return ['course1', 'marche2', 'course2', 'marche2'][Math.floor(c.dist / 42) % 4];
 }
 function come() {
-  const c = S.c; if (!POSES || c.canon || (c.invuln > 0 && Math.floor(S.t * 14) % 2 && c.geste !== 'assis')) return;
+  const c = S.c; if (!POSES || c.canon || (c.invuln > 0 && Math.floor(S.t * 14) % 2 && c.geste !== 'assis' && c.geste !== 'roulette')) return;
   const p = posCome();
   ctx.fillStyle = 'rgba(20,10,30,.22)'; if (c.sol) { ctx.beginPath(); ctx.ellipse(c.x, c.y + 2, 38, 7, 0, 0, 7); ctx.fill(); }
   if (c.or > 0 && (c.or > 2 || Math.floor(c.or * 8) % 2)) { ctx.globalAlpha = 0.5; etoile(c.x, c.y - 62, 92 + Math.sin(S.t * 12) * 8, JAUNE); ctx.globalAlpha = 1; }
@@ -508,7 +550,7 @@ function dessiner(dt) {
   ctx.translate(-Math.round(S.camX), secousse > 0 ? Math.sin(S.t * 90) * 5 : 0);
   decor(); objets(); surprises(); S.pieges.forEach(piege); famille(); S.mechants.forEach(mechant); for (const o of S.obus) ballon(o.x, o.y, o.r, o.x / o.r, '#ff7a4d'); if (S.boule) ballon(S.boule.x, S.boule.y, S.boule.r, S.boule.rot); come(); S.lanceurs.forEach(lanceur);
   for (const b of S.balles) if (b.vie > 2.5 || Math.floor(b.vie * 8) % 2) { if (b.tir) { ctx.strokeStyle = b.sup ? 'rgba(255,198,26,.9)' : 'rgba(255,255,255,.7)'; ctx.lineWidth = b.sup ? 22 : 12; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - b.vx * 0.09, b.y - b.vy * 0.09); ctx.stroke(); } ballon(b.x, b.y, b.r, b.rot); }
-  for (const e of effets) { e.t -= dt; if (e.texte) { e.y -= 60 * dt; texte(e.texte, e.x, e.y, 32, JAUNE); } else { e.x += e.vx * dt; e.y += e.vy * dt; e.vy += 700 * dt; ctx.fillStyle = e.coul; ctx.fillRect(e.x - 5, e.y - 5, 10, 10); } }
+  for (const e of effets) { e.t -= dt; if (e.texte) { e.y -= 60 * dt; texte(e.texte, e.x, e.y, e.s || 32, e.c || JAUNE); } else { e.x += e.vx * dt; e.y += e.vy * dt; e.vy += 700 * dt; ctx.fillStyle = e.coul; ctx.fillRect(e.x - 5, e.y - 5, 10, 10); } }
   effets = effets.filter(e => e.t > 0);
   if (dialogue.length) { const q = dialogue[0]; paroles(q); q.t -= dt; if (q.t <= 0) dialogue.shift(); }
   if (S.graine && !S.graine.pris && !S.zone) { const q = S.graine, y = q.y + Math.sin(S.t * 3) * 9; ctx.beginPath(); ctx.arc(q.x, y, 52 + Math.sin(S.t * 7) * 4, 0, 7); ctx.fillStyle = 'rgba(29,16,38,.82)'; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.save(); ctx.translate(q.x, y); ctx.rotate(S.t); etoile(0, 0, 42, '#fff'); etoile(0, 0, 34, `hsl(${S.t * 160 % 360} 95% 62%)`); ctx.restore(); }
@@ -522,7 +564,7 @@ function dessiner(dt) {
   if (S.fini && S.finT > 0.4) { texte(S.N.mat ? 'BRAVO !' : 'VICTOIRE !', W / 2, 235, 110, JAUNE); if (S.finT > 0.9) texte(`${S.N.but ? S.gardien.buts + (S.gardien.buts > 1 ? ' buts · ' : ' but · ') : ''}${S.pieces} médailles · ${S.secrets.size} secret${S.secrets.size > 1 ? 's' : ''} sur ${S.N.secrets}`, W / 2, 292, 32); if (S.finT > 1.5) texte('Touche pour continuer', W / 2, 340, 28); }
 }
 function paroles(q) {
-  const [x, y] = q.qui === 'heros' ? [S.c.x, S.c.y - 168] : q.qui === 'mamie' ? [S.mamie.x, SOL * TILE - 172] : [S.gardien.x, S.gardien.y - 178];
+  const [x, y] = q.qui === 'heros' ? [S.c.x, S.c.y - 168] : q.qui === 'mamie' || q.qui === 'aide' ? [q.qui === 'aide' && S.aide ? S.aide.x : S.mamie.x, SOL * TILE - 172] : [S.gardien.x, S.gardien.y - 178];
   ctx.font = '800 25px system-ui,-apple-system,sans-serif'; const l = ctx.measureText(q.texte).width / 2 + 20, cx = Math.max(S.camX + l + 12, Math.min(S.camX + W - l - 12, x)), px = Math.max(cx - l + 24, Math.min(cx + l - 24, x));
   ctx.fillStyle = '#fff'; ctx.strokeStyle = ENCRE; ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.beginPath(); ctx.roundRect(cx - l, y - 52, l * 2, 46, 16); ctx.fill(); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(px - 11, y - 8); ctx.lineTo(px, y + 9); ctx.lineTo(px + 11, y - 8); ctx.fill(); ctx.stroke(); ctx.fillRect(px - 10, y - 13, 20, 7);
@@ -544,12 +586,13 @@ function ecranScores() {
   }
   texte('Touche pour revenir', W / 2, 682, 28);
 }
-function ecranCarte() { if (voyage()) { fond('route', 400 + (2.8 - carteT) * 170); voile(0.45); texte('En route pour…', W / 2, 130, 40); } else { ctx.fillStyle = '#12142e'; ctx.fillRect(0, 0, W, H); } texte('NIVEAU ' + S.N.id, W / 2, 220, 74, JAUNE); texte(S.N.nom, W / 2, 290, 44); pose(heros, 'debout', W / 2 - 60, 500, 0.6); texte('× ' + S.c.tenus, W / 2 + 82, 450, 46); ballon(W / 2 + 20, 434, 24); texte(S.N.nouveau, W / 2, 590, 36, JAUNE); }
+function ecranCarte() { if (voyage()) { fond('route', 400 + (2.8 - carteT) * 170); voile(0.45); texte(PISTES[S.N.id], W / 2, 130, 40); } else { ctx.fillStyle = '#12142e'; ctx.fillRect(0, 0, W, H); } texte('NIVEAU ' + S.N.id, W / 2, 220, 74, JAUNE); texte(S.N.nom, W / 2, 290, 44); pose(heros, 'debout', W / 2 - 60, 500, 0.6); texte('× ' + S.c.tenus, W / 2 + 82, 450, 46); ballon(W / 2 + 20, 434, 24); texte(S.N.nouveau, W / 2, 590, 36, JAUNE); }
 function ecranFete(now) {
   fond('lisbonne', 540); voile(0.25); for (let i = 0; i < 70; i++) { ctx.fillStyle = ['#ff4d4d', JAUNE, '#fff', '#3fa7ff', '#58d06b'][i % 5]; ctx.fillRect((i * 197 + Math.sin(now / 700 + i) * 40) % W, (i * 91 + now * (0.08 + (i % 5) * 0.02)) % H, 11, 11); }
   texte('JOYEUX ANNIVERSAIRE', W / 2, 130, 74, JAUNE); texte('CÔME !', W / 2, 225, 100, JAUNE); texte('10 ans, champion du jongle', W / 2, 285, 40);
   const h = i => Math.abs(Math.sin(now / 280 + i)) * 20, y = 610; for (const [i, [a, n, k]] of [['autres', 'mamie_bras', 0.62], ['autres', 'maman_content', 0.7], ['come', 'victoire', 0.8], ['autres', 'papa_content', 0.62], ['charlie', 'victoire', 0.62]].entries()) pose(a, n, W / 2 + (i - 2) * 185, y - h(i), k);
-  texte(`${S.score} points · ${S.pieces} médailles · ${bilan.secrets} secret${bilan.secrets > 1 ? 's' : ''} sur ${NIVEAUX.reduce((q, N) => q + N.secrets, 0)} · ${bilan.buts} but${bilan.buts > 1 ? 's' : ''}`, W / 2, 680, 28);
+  etoile(W / 2, 338, 52, 'rgba(255,255,255,.5)'); ballon(W / 2, 338, 30, now / 900, JAUNE);
+  texte(`${S.score} points · ${S.pieces} médailles · ${Album.total(progres, NIVEAUX)} étoiles sur ${NIVEAUX.length * 4} · ${bilan.buts} but${bilan.buts > 1 ? 's' : ''}`, W / 2, 680, 28);
 }
 let avant = 0, reste = 0;
 function boucle(now) {
@@ -557,12 +600,13 @@ function boucle(now) {
   if (etat === 'jeu') {
     gel -= dt; if (gel <= 0) reste += dt;
     // un appui n'est consommé que si au moins un pas de calcul a lieu
-    if (reste >= 1 / 120) { const k = commandes(); while (reste >= 1 / 120) { G.pas(S, 1 / 120, k); k.sautAppui = k.tirAppui = false; reste -= 1 / 120; } }
+    if (reste >= 1 / 120) { const k = commandes(); while (reste >= 1 / 120) { G.pas(S, 1 / 120, k); k.sautAppui = k.tirAppui = false; k.combo = null; reste -= 1 / 120; } }
     evenements(); if (S.fini && S.finT > 0.5) noterScore();
   }
+  ecranT += dt; if (etat === 'titre' && POSES && !panneauOuvert()) auMenu(!debout.matches);
   carteT -= dt; if (etat === 'carte' && carteT <= 0) { etat = 'jeu'; reste = 0; }
   $('menu').classList.toggle('ouvert', etat === 'titre'); if (document.body.classList.toggle('accueil', etat === 'titre') !== enAccueil) { enAccueil = etat === 'titre'; $('tourne-aide').textContent = enAccueil ? '' : 'Tourne ton appareil pour continuer'; } $('pause').classList.toggle('ouvert', etat === 'pause'); $('son').classList.toggle('ouvert', etat === 'titre' || etat === 'pause'); ambiance();
-  if (etat === 'titre') ecranTitre(now); else if (etat === 'scores') ecranScores(); else if (etat === 'carte') ecranCarte(); else if (etat === 'fete') ecranFete(now); else if (etat === 'tirs') ecranSeance(dt, now); else dessiner(dt);
+  if (etat === 'titre') ecranTitre(now); else if (etat === 'scores') ecranScores(); else if (etat === 'carte') ecranCarte(); else if (etat === 'fete') ecranFete(now); else if (etat === 'recit') ecranRecit(dt, now); else if (etat === 'niveaux') ecranNiveaux(now); else if (etat === 'gain') ecranGain(now); else if (etat === 'pochette') ecranPochette(now); else if (etat === 'album') ecranAlbum(now); else if (etat === 'gestes') ecranGestes(); else if (etat === 'anniv') ecranAnniversaire(dt, now); else if (etat === 'tirs') ecranSeance(dt, now); else dessiner(dt);
   requestAnimationFrame(boucle);
 }
 requestAnimationFrame(boucle);
@@ -589,7 +633,7 @@ function ouvrirRegles(jouer) {
   $('installer-ios').hidden = !ios; $('installer-ordi').hidden = !ordi; $('installer-android').hidden = ios || ordi;
   $('ouvrir-installer').hidden = installe; $('regles-clavier').hidden = tactile; $('version').textContent = 'Version ' + VERSION;
   // le jeu bloque les gestes sur tout le document : menu et panneaux gardent les leurs
-  for (const [id, f] of [['pause-reprendre', () => { etat = 'jeu'; }], ['pause-recommencer', recommencer], ['pause-arreter', arreter]]) $(id).addEventListener('click', () => { $(id).blur(); audio(); if (etat === 'pause') f(); });
+  for (const [id, f] of [['pause-reprendre', () => { etat = 'jeu'; }], ['pause-recommencer', recommencer], ['pause-niveaux', () => { arreter(); aller('niveaux'); }], ['pause-arreter', arreter]]) $(id).addEventListener('click', () => { $(id).blur(); audio(); if (etat === 'pause') f(); });
   montrerSon(); $('son').addEventListener('click', () => { $('son').blur(); audio(); reglerSon(); });
   for (const q of [$('menu'), $('son'), $('regles'), $('installer')]) for (const n of ['pointerdown', 'pointermove', 'touchstart', 'touchmove', 'keydown']) q.addEventListener(n, e => e.stopPropagation());
   // Android et Chrome proposent une installation en une touche
@@ -597,11 +641,12 @@ function ouvrirRegles(jouer) {
   $('installer-bouton').addEventListener('click', async () => { if (!invite) return; invite.prompt(); const r = await invite.userChoice; invite = null; $('installer-bouton').hidden = true; if (r.outcome === 'accepted') $('installer').classList.remove('ouvert'); else $('installer-etapes').hidden = false; });
   addEventListener('appinstalled', () => { $('installer').classList.remove('ouvert'); $('ouvrir-installer').hidden = true; });
   $('ouvrir-installer').addEventListener('click', () => { $('ouvrir-installer').blur(); $('installer').classList.add('ouvert'); });
+  $('ouvrir-album').addEventListener('click', () => { $('ouvrir-album').blur(); audio(); aller('album'); });
   $('ouvrir-regles').addEventListener('click', () => { $('ouvrir-regles').blur(); ouvrirRegles(false); });
   $('installer-passer').addEventListener('click', () => { $('installer-passer').blur(); $('installer').classList.remove('ouvert'); audio(); });
   $('regles-ok').addEventListener('click', () => {
     $('regles-ok').blur(); $('regles').classList.remove('ouvert'); audio(); try { localStorage.setItem('come-regles', '1'); } catch (e) { /* stockage refusé */ }
-    if (puisJouer) { puisJouer = false; partie = Date.now(); bilan = { secrets: 0, buts: 0 }; lancer(0); }
+    if (puisJouer) { puisJouer = false; aller('niveaux'); }
   });
   if (force || (tactile && !installe)) $('installer').classList.add('ouvert');
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || P.has('sw'))) {

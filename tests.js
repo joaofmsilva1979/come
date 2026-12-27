@@ -3,7 +3,7 @@ const G = require('./logique.js'), { TILE, SOL } = G, DT = 1 / 120;
 let rates = 0;
 const LV = id => G.NIVEAUX.findIndex(N => N.id === id);
 const verifie = (nom, ok, info = '') => { console.log((ok ? 'OK    ' : 'RATÉ  ') + nom + (info ? '  · ' + info : '')); if (!ok) rates++; };
-const avance = (S, s, k = {}) => { for (let t = 0; t < s; t += DT) { G.pas(S, DT, k); k = { ...k, sautAppui: false, tirAppui: false }; } };
+const avance = (S, s, k = {}) => { for (let t = 0; t < s; t += DT) { G.pas(S, DT, k); k = { ...k, sautAppui: false, tirAppui: false, combo: null }; } };
 const place = (S, col) => { S.c.x = col * TILE + 32; S.c.y = SOL * TILE; S.c.vx = S.c.vy = 0; };
 
 { const S = G.nouvelle(2); avance(S, 0.1, { tirAppui: true }); verifie('un tir retire un ballon', S.c.tenus === 0 && S.balles.length === 1);
@@ -107,5 +107,36 @@ for (const [n, N] of G.NIVEAUX.entries()) {
   const mesure = niv => { let a = 0, c = 0, m = 0; const N = 6000, H = Math.random; for (let i = 0; i < N; i++) { const X = (H() < 0.5 ? -1 : 1) * (1 + H() * 2.4), Y = 0.2 + H() * 1.9; for (const e of [0, X > 0 ? -0.2 : 0.2]) { const t = R.propre({ X, Y, p: 0.5, effet: e }); if (R.resultat(t, R.ordiPlonge(t, niv)) === A) e ? c++ : a++; } const q = R.ordiTire(4, niv); if (R.resultat(q, R.propreP({ x: q.X + (H() - 0.5) * 0.6, y: q.Y + (H() - 0.5) * 0.6, t: 0.35 + H() * 0.2 })) !== B) m++; } return [a, c, m].map(v => Math.round(v / N * 100)); };
   const [F, Z, P] = ['facile', 'normal', 'pro'].map(mesure), txt = q => q.join('/'); verifie('tirs : trois difficultés, l’ordi arrête et marque de plus en plus, l’effet le trompe', F[0] + 8 < Z[0] && Z[0] + 8 < P[0] && P[0] < 75 && [F, Z, P].every(q => q[1] < q[0]) && F[2] > Z[2] + 8 && Z[2] > P[2] + 8 && P[2] > 15, `tirs arrêtés/avec effet/tirs de l’ordi ratés ou arrêtés : ${txt(F)} · ${txt(Z)} · ${txt(P)} %`);
   verifie('tirs : du bout des gants c’est claqué, en plein dedans c’est capté', !R.claque(t, { x: 2.8, y: 1, t: 0.3 }) && R.claque(t, { x: 2.45, y: 0.9, t: 0.3 }) && R.resultat(t, { x: 2.45, y: 0.9, t: 0.3 }) === A); }
+
+// ---------- Difficulté, gestes, coup de pouce ----------
+{ const chute = S => { S.c.y = 20 * TILE; G.pas(S, DT, {}); };
+  const S = G.nouvelle(2); chute(S); chute(S); const avant = S.c.brassard; chute(S); verifie('trois chutes au même drapeau : mamie apporte le brassard', !avant && S.c.brassard && !!S.aide);
+  chute(S); verifie('le brassard de mamie rattrape une chute, une seule fois', S.morts === 3 && !S.c.brassard && S.c.vy < 0 && (chute(S), S.morts === 4));
+  const D = [0, 1, 2].map(diff => G.nouvelle(4, { diff }).dur); verifie('trois difficultés, de plus en plus vives', D[0] < D[1] && D[1] < D[2], D.join('/'));
+  const A = G.nouvelle(2); const d0 = A.dur; A.c.x = A.drapeaux[0].x + 5; A.c.y = SOL * TILE; G.pas(A, DT, {}); const d1 = A.dur; chute(A); verifie('l’allure suit le joueur : drapeau sans chute plus vif, chute plus doux', d1 > d0 && A.dur < d1);
+  const P = G.nouvelle(2), m = P.mechants[0]; P.mechants = [m]; place(P, 21); m.a = 20 * TILE; m.x = P.c.x + 110; P.c.tenus = 1; avance(P, 0.32, { d: true, combo: { nom: 'pont', d: 1 } }); verifie('petit pont : Côme passe, l’adversaire est sonné, aucun ballon perdu', P.ponts === 1 && m.sonne > 0 && P.c.x > m.x && P.c.tenus === 1);
+  const T2 = G.nouvelle(0); T2.mechants = []; place(T2, 30); G.pas(T2, DT, { combo: { nom: 'pont', d: 1 } }); verifie('petit pont refusé devant un trou', T2.c.dribble <= 0);
+  const vus = new Set(); for (const [n, N] of G.NIVEAUX.entries()) for (const [i, q] of N.mechants.entries()) { if (['arbitre', 'fantome', 'pigeon'].includes(q[0])) continue; const Z = G.nouvelle(n), w = Z.mechants[i]; Z.mechants = [w]; Z.c.or = 99; Z.c.y = w.y0; Z.c.x = Math.min(w.b, w.x + 150); let ok = true; for (let t = 0; t < 6; t += DT) { Z.c.vx = Z.c.vy = 0; Z.c.y = w.y0; if (t > 1 && w.qui === 'lamine' && !vus.has('lamine')) Z.balles = [{ x: w.x + 150, y: w.y0 - 60, vx: -900, vy: 0, r: 17, tir: true, t: 0, vie: 9, rot: 0 }]; G.pas(Z, DT, {}); if (Z.ev.some(e => e[0] === 'geste')) vus.add(w.qui); if (w.x < w.a - 1 || w.x > w.b + 1 || w.y > w.y0 + 1) ok = false; } if (!ok) verifie('un adversaire sort de sa zone ' + N.id + ' ' + w.qui, false); }
+  verifie('chaque adversaire a son geste et reste dans sa zone', ['jim', 'michael', 'simon', 'chino', 'wick', 'mbappe', 'lamine', 'ronaldo'].every(q => vus.has(q)), [...vus].join(' ')); }
+
+{ const h = (l, e = 150) => { const q = G.combo(l.map((z, i) => ({ z, t: i * e }))); return q && q.nom + q.d; };
+  verifie('gestes : chaque suite de touches donne le sien, trop lente elle ne donne rien', h(['d', 'd']) === 'pont1' && h(['g', 'd', 'g']) === 'roulette-1' && h(['g', 'd', 'tir']) === 'tonnerre1' && h(['d', 'g', 'saut']) === 'perilleux-1' && h(['d', 'tir']) === null && h(['d', 'saut']) === null && h(['g', 'd', 'tir'], 400) === null);
+  const neuf = () => { const S = G.nouvelle(2), m = S.mechants[0]; S.mechants = [m]; place(S, 21); m.a = 20 * TILE; m.x = S.c.x + 120; return [S, m]; };
+  { const [S, m] = neuf(); avance(S, 0.6, { d: true, combo: { nom: 'roulette', d: 1 } }); verifie('la roulette protège et étourdit', m.sonne > 0 && S.c.tenus === 1); }
+  { const [S, m] = neuf(); m.pv = 2; avance(S, 0.3, { combo: { nom: 'tonnerre', d: 1 } }); const n = S.tirs; S.c.tenus = 2; S.c.tirT = 0; avance(S, 0.1, { combo: { nom: 'tonnerre', d: 1 } }); verifie('le tonnerre élimine un costaud d’un coup, puis se recharge', m.mort && n === 1 && S.tirs === 1); }
+  { const [S] = neuf(); S.mechants = []; let haut = 1e9, bas = 1e9; avance(S, 0.02, { combo: { nom: 'perilleux', d: 1 } }); for (let i = 0; i < 100; i++) { G.pas(S, DT, {}); haut = Math.min(haut, S.c.y); } const Z = neuf()[0]; Z.mechants = []; for (let i = 0; i < 100; i++) { G.pas(Z, DT, { s: true, sautAppui: !i }); bas = Math.min(bas, Z.c.y); } verifie('le saut périlleux monte plus haut', haut < bas - 50); }
+  { const [S, m] = neuf(); S.c.y -= 180; S.c.sol = false; S.c.coyote = -1; S.c.x = m.x - 40; G.pas(S, DT, { sautAppui: true }); verifie('le sombrero passe au-dessus et étourdit', m.sonne > 0 && S.c.vy < -500); }
+  { const S = G.nouvelle(2); S.c.x = S.N.finale + 30; S.c.tenus = 3; G.pas(S, DT, { combo: { nom: 'tonnerre', d: 1 } }); verifie('pas de tonnerre devant le gardien', S.tirs === 0); } }
+
+// ---------- Étoiles et album ----------
+{ const A = require('./album.js'), L = G.NIVEAUX, p = A.propre(null), r = A.finNiveau(p, L, 0, { secrets: ['a', 'b'], morts: 0, diff: 1, medailles: 40 });
+  verifie('finir un niveau : étoiles, pochettes, niveau suivant ouvert', r.gain === 2 && p.poch === 2 && p.ouvert === 1 && p.med === 40);
+  const r2 = A.finNiveau(p, L, 0, { secrets: ['b', 'c'], morts: 2, diff: 2, medailles: 70 }); verifie('les secrets s’additionnent, une étoile gagnée le reste', r2.apres.every(Boolean) && r2.gain === 3 && p.med === 10, JSON.stringify(r2));
+  verifie('une sauvegarde abîmée ne casse rien', [null, 5, 'x', { niv: 3, vig: { come: 'a', pirate: 4 }, poch: -2, diff: 9, ballon: 1e9 }].every(q => { const z = A.propre(q); return z.poch === 0 && z.diff === 1 && !A.possedees(z) && A.BALLONS[z.ballon]; }));
+  const e = A.propre({ vig: { come: 6 } }); A.echanger(e); verifie('cinq doubles contre une nouvelle', e.vig.come === 1 && A.possedees(e) === 2 && A.echanger(e) === null);
+  const d = (a, m, j) => new Date(a, m - 1, j, 12), q = A.propre(null); verifie('pochette du jour : une par jour', A.cadeauDuJour(q, d(2026, 12, 28)) && !A.cadeauDuJour(q, d(2026, 12, 28)) && A.cadeauDuJour(q, d(2026, 12, 29)));
+  verifie('anniversaire : le 29, rattrapable jusqu’au 5 janvier, une seule fois', !A.anniversaire(q, d(2026, 12, 28)) && A.anniversaire(q, d(2026, 12, 29)) === 2026 && A.anniversaire(q, d(2027, 1, 5)) === 2026 && !A.anniversaire(q, d(2027, 1, 6)) && (q.cadeau = 2026, q.anniv = A.jour(d(2026, 12, 29)), !A.anniversaire(q, d(2026, 12, 29)) && !A.anniversaire(q, d(2027, 1, 2)) && A.anniversaire(q, d(2027, 12, 29)) === 2027));
+  const T = []; for (let i = 0; i < 3000; i++) { const z = A.propre(null); let n = 0; while (A.possedees(z) < 30) { z.poch = 1; A.ouvrir(z); n++; while (A.echanger(z)); } T.push(n); } T.sort((a, b) => a - b); verifie('l’album se remplit en 20 à 36 pochettes environ', T[1500] >= 18 && T[2850] <= 40, `moitié ${T[1500]}, 95 % ${T[2850]}, max ${T[2999]}`);
+  const z = A.propre(null); z.poch = 6; for (let i = 0; i < 6; i++) A.ouvrir(z); verifie('le début est généreux : premier ballon en six pochettes au plus', A.possedees(z) >= 6); }
 
 console.log(rates ? rates + ' échec(s)' : 'Tout passe'); process.exit(rates ? 1 : 0);

@@ -33,7 +33,7 @@ function conclure() {
 function suivant() {
   const s = R.score(D.liste); D.tir = D.plonge = null; D.t = 0; D.attente = 0;
   if (s.gagnant === null) { D.phase = 'vise'; if (s.subite && !D.subite) D.subite = 2.5; return; }
-  D.phase = 'fin'; const g = s.gagnant ? autre(D.premier) : D.premier; D.gagnant = g; if (g === Moi()) { SONS.mat(); reaction('clameur', 1); } else SONS.toc();
+  D.phase = 'fin'; const g = s.gagnant ? autre(D.premier) : D.premier; D.gagnant = g; if (g === Moi()) { D.pochette = victoireTirs(); SONS.mat(); reaction('clameur', 1); } else SONS.toc();
 }
 function revanche() {
   if (!D.enLigne) { ouvrirSeance(autre(D.premier), false); return; }
@@ -219,6 +219,7 @@ function messages(now, moiTire, tr, v) {
   } else if (D.phase === 'fin') {
     voile(0.55); const g = D.gagnant, s = R.score(D.liste), b = q => s.buts[q === D.premier ? 0 : 1]; texte(D.abandon ? `${NOMS[autre(Moi())]} est parti` : `${NOMS[g].toUpperCase()} GAGNE !`, M, C + 170, D.abandon ? 60 : debout ? 74 : 92, JAUNE);
     if (g) { texte(`Côme ${b('come')} – ${b('charlie')} Charlie`, M, C + 222, 38); pose(g, 'victoire', M - 110, C + 545 - Math.abs(Math.sin(now / 200)) * 24, 0.95); pose(autre(g), 'decu', M + 130, C + 545, 0.72); }
+    if (D.pochette) texte('+ 1 pochette pour l’album', M, C + 262, 28, JAUNE);
     if (D.t > 1) { const parti = D.abandon || D.parti || attendAutre(); if (!parti) { boite(M - 340, C + 578, 320, 84, 30, D.demande ? '#2fc45a' : '#e8352f', 5); texte(D.demande ? 'Revanche acceptée ?' : D.revanche ? 'On attend…' : 'Revanche', M - 180, C + 632, D.demande ? 27 : 36); } boite(M + 20, C + 578, 320, 84, 30, '#12263f', 5); texte('Menu principal', M + 180, C + 632, 34); }
   }
 }

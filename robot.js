@@ -15,7 +15,7 @@ function valeur(S0, plan, retard) {
 }
 function robot(graine, n) {
   let a = graine; const hasard = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
-  const S = G.nouvelle(n); let plan = GESTES[2], debut = 0, mini = 9, maxi = 0, loin = 0, depuis = 0, zone = 0; const chutes = {};
+  const S = G.nouvelle(n, { diff: +(process.env.DIFF || 1) }); let plan = GESTES[2], debut = 0, mini = 9, maxi = 0, loin = 0, depuis = 0, zone = 0; const chutes = {};
   for (let i = 0; i < 300 / DT; i++) {
     const t = i * DT, c = S.c, morts = S.morts, x0 = c.x; let k;
     if (c.x > loin + 60 || (S.zone ? 1 : 0) !== zone) { loin = c.x; depuis = t; zone = S.zone ? 1 : 0; } hardi = Math.min(6, Math.max(0, t - depuis - 4) / 2);

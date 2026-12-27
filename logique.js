@@ -118,7 +118,7 @@
       contenu: { '5,63': 'balles', '5,117': 'brassard', '5,153': 'or' }, or: null, poursuite: [76, 113, 250],
       mobiles: [['bateau', 39.5, 8.7, 180, 1.3, 0, 4, 0], ['bateau', 45, 8.7, 170, 1.4, 0, 3.6, 1], ['bateau', 50.5, 8.7, 170, 1.4, 0, 4.2, 2], ['bateau', 55.8, 8.7, 170, 1.2, 0, 3.8, 0], ['nacelle', 140, 6.4, 150, 0, 2, 4.6, 0], ['tombe', 143.5, 5.4, 140], ['nacelle', 147, 6.4, 150, 0, 2, 4.6, 2.3]],
       pieges: [['jet', 121, 2.4, 1.1, 0], ['gant', 126], ['barre', 133, 6, 4, 1.8, 0], ['mur', 162, 0]],
-      mechants: [['joueur', 'jim', 26, 23, 29], ['costaud', 'wick', 68, 65, 71], ['rapide', 'ronaldo', 156, 153, 159]],
+      mechants: [['joueur', 'jim', 26, 23, 29], ['costaud', 'wick', 68, 65, 71], ['arbitre', 'joao', 118], ['rapide', 'mbappe', 131, 128, 134], ['joueur', 'lamine', 154, 151, 157], ['costaud', 'ronaldo', 158, 155, 161], ['arbitre', 'dwight', 168]],
       filets: [5, 33, 61, 73, 115, 129, 151, 166], drapeaux: [34, 60, 74, 114, 136, 150, 165], ressorts: [],
       medailles: [['l', 8, 4, 7.4], ['l', 38, 3, 6], ['l', 44, 3, 6], ['l', 50, 3, 6], ['l', 78, 4, 7.4], ['l', 85, 3, 7.4], ['a', 93, 5, 6.4], ['a', 104, 5, 6.4], ['v', 143, 3, 2], ['l', 168, 3, 7.4]],
       mamie: [118.6, 'bisou'] },
@@ -151,20 +151,22 @@
     return { type, x, y: 2.6 * TILE, haut: 2.6 * TILE, etat: 0, t: 0 };   // gant
   }
   // garde : ce que le joueur emporte d'un niveau au suivant
+  // allure des adversaires : bornes par difficulté ; entre les deux, elle suit le joueur (drapeau sans chute : plus vif, chute : plus doux)
+  const ALLURE = [[0.72, 0.95], [0.9, 1.22], [1.15, 1.5]];
   function nouvelle(n = 0, garde = {}) {
-    const N = NIVEAUX[n];
+    const N = NIVEAUX[n], diff = garde.diff ?? 1, [lent, vif] = ALLURE[diff];
     return {
-      n, N, t: 0, tuiles: carte(N), ev: [], score: garde.score || 0, fini: false, finT: 0, camX: 0, reprise: 3 * TILE, zone: 0, pieces: garde.pieces || 0, secrets: new Set(), combo: 0, comboT: 0,
-      c: { x: 3 * TILE, y: Y, w: 50, h: 116, vx: 0, vy: 0, dir: 1, sol: true, coyote: 0, tampon: 0, invuln: 0, tenus: Math.max(1, garde.tenus || 0), geste: null, gesteT: 0, dist: 0, tirT: 0, or: 0, brassard: false, propulse: false, sup: null, canon: null, elan: 0 },
-      balles: [], bonus: N.or ? [{ type: 'or', x: N.or * TILE + 32, y: 3 * TILE - 24, vx: 0, vy: 0, t: 1 }] : [], ondes: [], morts: 0, tirs: 0, repris: 0, kos: 0,
+      n, N, diff, dur: Math.max(lent, Math.min(vif, garde.dur || lent + 0.02 * n)), propre: true, ponts: 0, t: 0, tuiles: carte(N), ev: [], score: garde.score || 0, fini: false, finT: 0, camX: 0, reprise: 3 * TILE, zone: 0, pieces: garde.pieces || 0, secrets: new Set(), combo: 0, comboT: 0,
+      c: { x: 3 * TILE, y: Y, w: 50, h: 116, vx: 0, vy: 0, dir: 1, sol: true, coyote: 0, tampon: 0, invuln: 0, tenus: Math.max(1, garde.tenus || 0), geste: null, gesteT: 0, dist: 0, tirT: 0, or: 0, brassard: diff === 0, filet: diff === 0, dribble: 0, dribT: 0, roule: false, orage: 0, propulse: false, sup: null, canon: null, elan: 0 },
+      balles: [], bonus: N.or ? [{ type: 'or', x: N.or * TILE + 32, y: 3 * TILE - 24, vx: 0, vy: 0, t: 1 }] : [], ondes: [], morts: 0, bute: 0, echecs: 0, aide: null, tirs: 0, repris: 0, kos: 0,
       medailles: medailles(N), ressorts: N.ressorts.map(c => ({ x: c * TILE + 32, t: 0 })),
       filets: N.filets.map(c => ({ x: c * TILE + 32, y: Y - 74, pret: true, t: 0 })),
       drapeaux: N.drapeaux.map(c => ({ x: c * TILE + 32, pris: false })),
       mamie: { x: N.mamie[0] * TILE + 32, geste: N.mamie[1], vu: false, t: 0 },
-      mechants: N.mechants.map(([type, qui, c, a = c, b = c, r = SOL]) => { const [w, h, pv] = DIMS[type]; return { type, qui, x: c * TILE + 32, y: r * TILE, y0: r * TILE, a: a * TILE + 32, b: b * TILE + 32, w, h, pv, dir: -1, mort: false, t: 0, choc: 0, charge: false, att: 1.2 }; }),
+      mechants: N.mechants.map(([type, qui, c, a = c, b = c, r = SOL]) => { const [w, h, pv] = DIMS[type]; return { type, qui, x: c * TILE + 32, y: r * TILE, y0: r * TILE, a: a * TILE + 32, b: b * TILE + 32, w, h, pv, dir: -1, mort: false, t: 0, choc: 0, charge: false, att: 1.2, ph: '', pt: 0, vy: 0, repos: 0, sonne: 0 }; }),
       lanceurs: (N.lanceurs || []).map(([col, h, a, b, v]) => ({ x: col * TILE + 32, y: Y - h, a, b, v, ang: a, repos: 0, feu: 0 })), portes: (N.portes || []).flatMap(([a, ra, b, rb, coul, cache]) => { const p = { x: a * TILE + 32, y: ra * TILE, coul, cache: !!cache }, q = { x: b * TILE + 32, y: rb * TILE, coul, cache: false, seule: b >= CAVE }; p.vers = q; q.vers = p; return [p, q]; }), passe: null, tenu: false,
       mobiles: N.mobiles.flatMap(creerMobile), pieges: N.pieges.map(creerPiege), obus: [], fou: null, graine: N.fou ? { type: N.fou[0], x: N.fou[1] * TILE + 32, y: Y - 150, pris: false } : null, boule: null, bouleFaite: false,
-      gardien: { x: N.butX - 26, y: Y, w: 62, h: 128, vy: 0, att: 1.6, buts: 0, tirs: 0, seance: false, averti: false, joie: 0, battu: 0 },
+      gardien: { x: N.butX - 26, y: Y, w: 62, h: 128, vy: 0, att: 1.6, sauts: 0, buts: 0, tirs: 0, seance: false, averti: false, joie: 0, battu: 0 },
     };
   }
   const zoneDe = x => x >= 193 * TILE ? 1 : 0;
@@ -212,11 +214,11 @@
     S.ev.push(['ko', m.x, m.y - m.h / 2, S.combo]);
   }
 
-  function tirer(S) {
+  function tirer(S, orage = false) {
     const c = S.c;
     if (c.tirT > 0 || S.fini || c.canon || c.geste === 'assis') return;
     if (!c.tenus) { S.ev.push(['vide', c.x, c.y - 150]); c.tirT = 0.3; return; }
-    const superTir = !c.sol && Math.abs(c.vy) < 260 && c.tenus === BMAX;
+    const superTir = orage || !c.sol && Math.abs(c.vy) < 260 && c.tenus === BMAX;
     const proche = d => S.mechants.some(m => !m.mort && (m.x - c.x) * d > 0 && Math.abs(m.x - c.x) < 330 && Math.abs(m.y - c.y) < 130);
     // talonnade automatique : le danger est derrière et rien devant
     const talon = c.sol && !superTir && proche(-c.dir) && !proche(c.dir);
@@ -235,12 +237,16 @@
     const c = S.c;
     c.x = S.reprise; c.y = Y; c.vx = c.vy = 0; c.sol = true; c.sup = c.canon = null; c.elan = 0; c.w = 50; c.h = 116; c.propulse = false; c.invuln = 2; S.obus = []; if (S.fou) { S.fou = null; S.graine.pris = false; } if (S.boule || c.x < (S.N.poursuite || [0])[0] * TILE) { S.boule = null; S.bouleFaite = false; } c.tenus = Math.max(1, c.tenus); c.dir = 1; S.zone = 0; S.ondes = [];
     geste(c, 'assis', 0.7); S.morts++; S.ev.push(['reprise', c.x, c.y]);
+    // trois échecs depuis le même drapeau : mamie apporte un brassard qui protège d'un choc ou rattrape une chute
+    S.propre = false; S.dur = Math.max(ALLURE[S.diff][0], S.dur - 0.06);
+    if (S.reprise !== S.bute) { S.bute = S.reprise; S.echecs = 0; }
+    if (++S.echecs % (S.diff ? 3 : 2) === 0) { c.brassard = c.filet = true; S.aide = { x: c.x + 95, t: 4.2 }; S.ev.push(['aide', S.aide.x, Y - 120]); }
   }
   function toucher(S, m) {
     const c = S.c;
     if (S.fou && S.fou.type === 'geant') { if (S.pieges.includes(m)) { S.pieges.splice(S.pieges.indexOf(m), 1); S.score += 100; S.ev.push(['casse', m.x, Y - 90]); } return; }
     if (c.canon || c.or > 0 || c.invuln > 0 || (S.fou && S.fou.type === 'turbo')) return;
-    if (c.brassard) { c.brassard = false; S.ev.push(['brassardPerdu', c.x, c.y - 60]); }
+    if (c.brassard) { c.brassard = c.filet = false; S.ev.push(['brassardPerdu', c.x, c.y - 60]); }
     else if (!c.tenus) { renaitre(S); return; }
     else { c.tenus--; S.ev.push(['aie', c.x, c.y - 60]); }
     c.invuln = 1.6; c.vy = -420; c.vx = (c.x < m.x ? -1 : 1) * 420; c.sol = false; c.elan = 0; geste(c, 'touche', 0.5);
@@ -267,10 +273,65 @@
       return;
     }
     if (m.type === 'pigeon') { m.x += m.dir * 120 * dt; m.y = m.y0 + Math.sin(m.t * 3) * 34; if (m.x < m.a) m.dir = 1; if (m.x > m.b) m.dir = -1; return; }
-    m.charge = dx < 330 && Math.abs(c.y - m.y) < 90 && c.x > m.a - 60 && c.x < m.b + 60;
+    m.repos -= dt; m.pt -= dt;
+    if (m.vy || m.y < m.y0) { m.vy += 1900 * dt; m.y += m.vy * dt; if (m.y >= m.y0) { m.y = m.y0; m.vy = 0; if (m.ph === 'vol') atterrir(S, m); } }
+    const vu = dx < 330 && Math.abs(c.y - m.y0) < 90 && c.x > m.a - 60 && c.x < m.b + 60;
+    if (S.diff && style(S, m, dt, dx, vu)) { if (m.x < m.a) m.x = m.a; if (m.x > m.b) m.x = m.b; return; }
+    m.charge = vu;
     if (m.charge) m.dir = c.x < m.x ? -1 : 1;
-    m.x += m.dir * (m.charge ? m.type === 'rapide' ? 225 : 175 : 80) * dt;
+    m.x += m.dir * (m.charge ? m.type === 'rapide' ? 225 : 175 : 80) * S.dur * dt;
     if (m.x < m.a) { m.x = m.a; m.dir = 1; } if (m.x > m.b) { m.x = m.b; m.dir = -1; }
+  }
+  function atterrir(S, m) { m.ph = 'souffle'; m.pt = 0.9; for (const s of [-1, 1]) S.ondes.push({ x: m.x + s * 40, y: Y, vx: s * 230, vie: 0.8, sol: true }); S.ev.push(['boum', m.x, m.y - 20]); }
+  // chacun son geste, toujours annoncé avant et suivi d'un temps mort : c'est là qu'on tire. Renvoie vrai tant que le geste commande.
+  function style(S, m, dt, dx, vu) {
+    const c = S.c, v = S.dur, vers = c.x < m.x ? -1 : 1, debut = (ph, d) => { m.ph = ph; m.pt = d; m.dir = vers; S.ev.push(['geste', m.x, m.y - m.h, m.qui]); };
+    m.charge = false;
+    if (m.ph === 'souffle') { if (m.pt <= 0) { m.ph = ''; m.repos = 1.1 / v; } return true; }
+    if (m.ph === 'elan') { // il s'annonce sans bouger, puis part tout droit
+      m.charge = true; if (m.pt > 0) return true;
+      if (m.qui === 'ronaldo') { m.ph = 'vol'; m.vy = -700; } else { m.ph = 'fonce'; m.pt = m.qui === 'chino' ? 1.1 : m.qui === 'mbappe' ? 0.75 : 0.42; }
+      return true;
+    }
+    if (m.ph === 'vol') { m.charge = true; m.x += m.dir * 150 * v * dt; return true; }
+    if (m.ph === 'fonce') {
+      m.charge = true; m.x += m.dir * (m.qui === 'mbappe' ? 330 : 270) * v * dt;
+      if (m.pt <= 0 || m.x <= m.a || m.x >= m.b) { m.ph = 'souffle'; m.pt = m.qui === 'chino' ? 1.3 : 0.9; }
+      return true;
+    }
+    if (m.ph === 'recul') { m.x -= m.dir * 230 * dt; if (m.pt <= 0) { m.ph = 'fonce'; m.pt = 0.42; } return true; }
+    // Lamine lit le tir et saute par-dessus : on le vise quand il retombe
+    if (m.qui === 'lamine' && m.repos <= 0 && !m.vy && S.balles.some(b => b.tir && !b.sup && (m.x - b.x) * b.vx > 0 && Math.abs(m.x - b.x) < 210 && Math.abs(b.y - (m.y - 60)) < 90)) { m.vy = -760; m.repos = 2.6; S.ev.push(['geste', m.x, m.y - m.h, 'lamine']); }
+    if (!vu || m.repos > 0 || m.vy) return false;
+    if (m.qui === 'wick') { if (dx > 230) return false; debut('recul', 0.3); return true; }
+    if (m.qui === 'lamine') return false;
+    if (['jim', 'michael', 'simon'].includes(m.qui) && dx > 210) return false;
+    debut('elan', (m.qui === 'chino' || m.qui === 'ronaldo' ? 0.55 : 0.4) / v); return true;
+  }
+  // gestes au doigt : une suite de touches rapides, lue sur l'historique [{ z, t }] ; le plus long gagne
+  function combo(h) {
+    const vite = n => h.length >= n && h.slice(-n).every((q, i, l) => !i || q.t - l[i - 1].t < 260), [a, b, c] = h.slice(-3).map(q => q.z), cote = z => z === 'g' || z === 'd';
+    if (vite(3) && cote(a) && cote(b) && a !== b) { if (c === a) return { nom: 'roulette', d: c === 'g' ? -1 : 1 }; if (c === 'tir') return { nom: 'tonnerre', d: b === 'g' ? -1 : 1 }; if (c === 'saut') return { nom: 'perilleux', d: b === 'g' ? -1 : 1 }; }
+    const [e, f] = h.slice(-2).map(q => q.z); if (vite(2) && cote(e) && e === f) return { nom: 'pont', d: e === 'g' ? -1 : 1 };
+    return null;
+  }
+  function faire(S, q) {
+    const c = S.c; if (S.fini || c.canon || c.geste === 'assis') return;
+    if (q.nom === 'pont' || q.nom === 'roulette') dribbler(S, q.d, q.nom === 'roulette');
+    // le ballon tonnerre traverse tout mais ne revient pas ; devant le but, chacun tire à la régulière
+    if (q.nom === 'tonnerre' && c.tenus && S.t > c.orage && c.x < S.N.finale) { c.dir = q.d; c.orage = S.t + 4; tirer(S, true); S.ev.push(['combo', c.x, c.y - 150, 'tonnerre']); }
+    if (q.nom === 'perilleux' && c.sol && c.h > 100) { c.vy = -1190; c.sol = false; c.sup = null; c.propulse = true; c.coyote = c.tampon = 0; geste(c, 'retourne', 0.55); S.ev.push(['saut', c.x, c.y], ['combo', c.x, c.y - 150, 'perilleux']); }
+  }
+  // sombrero : SAUT encore en l'air, juste au-dessus d'un adversaire
+  function sombrero(S) {
+    const c = S.c, m = S.mechants.find(m => !m.mort && !(m.sonne > 0) && m.type !== 'fantome' && m.type !== 'pigeon' && Math.abs(m.x - c.x) < 150 && m.y - c.y > 20 && m.y - c.y < 330); if (!m || c.dribT > 0 || S.fou) return;
+    c.vy = -660; c.propulse = true; c.tampon = 0; c.dribT = 1; m.sonne = 1.8; m.ph = ''; m.repos = 1; S.score += 200; geste(c, 'retourne', 0.4); S.ev.push(['combo', m.x, m.y - m.h - 40, 'sombrero']);
+  }
+  // petit pont : Côme file entre les jambes et l'adversaire reste sonné ; la roulette dure plus longtemps et protège de tout
+  function dribbler(S, d, roule = false) {
+    const c = S.c; if (c.dribT > 0 || !c.sol || c.canon || c.geste === 'assis' || c.h < 100 || S.fini) return;
+    if (!c.sup && !auPixel(S, c.x + d * 150, c.y + 10)) return;   // jamais vers un trou
+    c.dir = d; c.roule = roule; c.dribble = roule ? 0.6 : 0.34; c.dribT = roule ? 1.8 : 1; if (roule) { c.invuln = Math.max(c.invuln, 0.6); S.ev.push(['combo', c.x, c.y - 150, 'roulette']); } geste(c, roule ? 'roulette' : 'tacle', c.dribble); S.ev.push(['dribble', c.x, c.y]);
   }
   function mobiles(S, dt) {
     const c = S.c;
@@ -348,7 +409,9 @@
   function gardien(S, dt) {
     const g = S.gardien, c = S.c; g.joie -= dt; g.battu -= dt;
     if (!S.N.but || c.x < S.N.surface - 700 || S.zone) return;
-    if (!S.fini && g.y >= Y && g.battu <= 0) { g.att -= dt; if (g.att <= 0) { g.vy = -880; g.y = Y - 1; g.att = [1.5, 1.15, 0.85][g.buts]; S.ev.push(['gsaut', g.x, g.y]); } }
+    if (!S.fini && g.y >= Y && g.battu <= 0) { g.att -= dt; if (g.att <= 0) { g.vy = -880; g.y = Y - 1; g.att = [1.5, 1.15, 0.85][g.buts] / (S.diff ? S.dur : 0.85); g.sauts++;
+        // en montant de ville en ville, le gardien ruse : maman feinte d'un petit saut, papa enchaîne deux sauts
+        if (S.diff && S.n > 1 && g.sauts % 3 === 0) { if (S.N.gardien === 'maman') { g.vy = -330; g.att = 0.5; } else g.att *= 0.6; } S.ev.push(['gsaut', g.x, g.y]); } }
     if (g.y < Y) { g.vy += PHYS.gravite * dt; g.y = Math.min(Y, g.y + g.vy * dt); }
   }
 
@@ -380,7 +443,8 @@
     const cible = c.geste === 'assis' ? 0 : (k.d ? 1 : 0) - (k.g ? 1 : 0);
     if (cible) { c.vx += cible * (glisse ? 900 : c.sol ? PHYS.accelSol : PHYS.accelAir) * dt; c.dir = cible; }
     else if (c.sol) { const f = (glisse ? 330 : PHYS.frein) * dt; c.vx = Math.abs(c.vx) <= f ? 0 : c.vx - Math.sign(c.vx) * f; }
-    const vmax = c.geste === 'touche' ? 420 : c.elan && !c.sol ? Math.max(PHYS.vitesse, Math.abs(c.elan)) : S.fou && S.fou.type === 'turbo' ? 440 : c.or > 0 ? 390 : PHYS.vitesse, lune = S.fou && S.fou.type === 'lune';
+    if (k.combo) faire(S, k.combo); if (k.sautAppui && !c.sol && c.coyote < 0) sombrero(S); c.dribT -= dt; c.dribble = c.sol ? c.dribble - dt : 0; if (c.dribble > 0) c.vx = c.dir * (c.roule ? 330 : 500);
+    const vmax = c.dribble > 0 ? 500 : c.geste === 'touche' ? 420 : c.elan && !c.sol ? Math.max(PHYS.vitesse, Math.abs(c.elan)) : S.fou && S.fou.type === 'turbo' ? 440 : c.or > 0 ? 390 : PHYS.vitesse, lune = S.fou && S.fou.type === 'lune';
     c.vx = Math.max(-vmax, Math.min(vmax, c.vx));
     c.coyote = c.sol ? PHYS.coyote : c.coyote - dt;
     c.tampon = k.sautAppui ? PHYS.tampon : c.tampon - dt;
@@ -403,6 +467,7 @@
     const col = Math.floor(c.x / TILE);
     if (c.y > ROWS * TILE + 60) {
       if (S.N.puits && !S.zone && col >= S.N.puits[0] && col <= S.N.puits[1]) { S.zone = 1; c.x = 198 * TILE; c.y = 4 * TILE; c.vx = c.vy = 0; c.invuln = 1; secret(S, 'vestiaires', c.x, c.y); S.ev.push(['porte', c.x, c.y]); }
+      else if (c.filet) { c.brassard = c.filet = false; c.y = Math.min(c.y, Y + c.h); c.vy = -1330; c.propulse = true; c.invuln = 1.5; S.ev.push(['rattrape', c.x, Y - 60]); }
       else { S.ev.push(['chute', c.x, Y]); renaitre(S); }
     }
     if (S.zone && c.x > SORTIE * TILE) { S.zone = 0; c.x = (S.N.retour || RETOUR) * TILE; c.y = 4 * TILE; c.vx = c.vy = 0; c.invuln = 1.2; S.ev.push(['porte', c.x, c.y]); }
@@ -410,7 +475,7 @@
     if (S.N.toit && col >= S.N.toit[0] && col <= S.N.toit[1] && c.y <= 3 * TILE + 1 && c.sol) secret(S, 'toit', c.x, c.y - 100);
 
     for (const [i, [c0, c1, r0, r1]] of (S.N.caches || []).entries()) if (col >= c0 && col <= c1 && c.y > r0 * TILE && c.y <= (r1 + 1) * TILE) secret(S, 'cache' + i, c.x, c.y - 100);
-    const a = S.mamie; a.t -= dt;
+    const a = S.mamie; a.t -= dt; if (S.aide && (S.aide.t -= dt) <= 0) S.aide = null;
     if (!a.vu && !S.zone && Math.abs(a.x - c.x) < 80 && c.y > Y - 90) { a.vu = true; a.t = 4; if (c.tenus < BMAX) c.tenus++; else S.score += 200; S.ev.push(['mamie', a.x, Y - 120, a.geste]); }
     // grand drapeau de fin : plus Côme l'attrape haut, plus il marque de points
     if (S.N.mat && !S.fini && !S.zone && c.x >= S.N.mat * TILE) { const v = 200 + Math.max(0, Math.round((Y - c.y) / 64)) * 300; S.fini = true; c.x = S.N.mat * TILE; c.vx = 0; S.score += v; S.ev.push(['mat', c.x, c.y - 120, v]); }
@@ -429,11 +494,13 @@
       if (!f.pret) { f.t -= dt; if (f.t <= 0) f.pret = true; continue; }
       if (c.tenus < BMAX && Math.abs(f.x - c.x) < 48 && c.y > f.y - 20 && c.y - c.h < f.y + 30) { f.pret = false; f.t = 5; c.tenus++; S.repris++; S.ev.push(['ballon', f.x, f.y]); }
     }
-    if (!S.zone) for (const d of S.drapeaux) if (!d.pris && c.x > d.x) { d.pris = true; S.reprise = d.x; S.ev.push(['drapeau', d.x, Y - 120]); }
+    if (!S.zone) for (const d of S.drapeaux) if (!d.pris && c.x > d.x) { d.pris = true; if (S.propre) S.dur = Math.min(ALLURE[S.diff][1], S.dur + 0.04); S.propre = true; S.reprise = d.x; S.ev.push(['drapeau', d.x, Y - 120]); }
 
     for (const m of S.mechants) {
       m.t += dt; m.choc -= dt;
       if (m.mort || m.choc > 0) continue;
+      if (m.sonne > 0) { m.sonne -= dt; m.charge = false; continue; }
+      if (c.dribble > 0 && !m.timide && m.type !== 'pigeon' && Math.abs(m.x - c.x) < (m.w + c.w) / 2 && c.y > m.y - m.h + 10 && c.y - c.h < m.y) { m.sonne = 1.8; m.ph = ''; m.repos = 1; S.ponts++; S.score += 150; S.ev.push(['pont', m.x, m.y - m.h]); continue; }
       bougerMechant(S, m, dt);
       if (!m.timide && Math.abs(m.x - c.x) < (m.w + c.w) / 2 - 8 && c.y > m.y - m.h + 10 && c.y - c.h < m.y) toucher(S, m);
     }
@@ -489,6 +556,6 @@
       }
     }
   }
-  const G = { TILE, ROWS, SOL, COLS, BMAX, T, PHYS, BUT_H, BUTS, NIVEAUX, CAVE, CAVE_FIN, SORTIE, nouvelle, pas, lire, solide, source };
+  const G = { combo, TILE, ROWS, SOL, COLS, BMAX, T, PHYS, BUT_H, BUTS, NIVEAUX, CAVE, CAVE_FIN, SORTIE, nouvelle, pas, lire, solide, source };
   if (typeof module !== 'undefined') module.exports = G; else racine.G = G;
 })(this);
