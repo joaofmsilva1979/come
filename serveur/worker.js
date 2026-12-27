@@ -17,9 +17,15 @@ export default {
   },
 };
 
-// un compteur par réseau, en mémoire seulement. Le limiteur intégré de Cloudflare laissait tout passer (80 sur 80, mesuré le 2026-12-27).
+// Un compteur par réseau, effacé au bout d'une minute. Sur disque : en mémoire, il s'oublierait dès que l'objet s'endort.
+// Le limiteur intégré de Cloudflare laissait tout passer (80 sur 80, mesuré le 2026-12-27).
 export class Frein extends DurableObject {
-  passe() { const t = Date.now(); if (!this.debut || t - this.debut > 60000) { this.debut = t; this.n = 0; } return ++this.n <= 20; }
+  async passe() {
+    const n = ((await this.ctx.storage.get('n')) || 0) + 1; if (n > 20) return false;
+    if (n === 1) await this.ctx.storage.setAlarm(Date.now() + 60000);
+    await this.ctx.storage.put('n', n); return true;
+  }
+  async alarm() { await this.ctx.storage.deleteAll(); }
 }
 
 // une salle dort dès que plus personne ne parle : les connexions restent ouvertes, sans temps facturé
