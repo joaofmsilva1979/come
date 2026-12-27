@@ -9,6 +9,7 @@ function valeur(S0, plan, retard) {
   const S = copie(S0), m0 = S.morts, k0 = S.kos; let v = 0, tot = 0;
   for (let i = 0; i < (hardi ? 160 : 84); i++) { G.pas(S, 1 / 60, touches(plan, i / 60 - retard)); tot += S.c.x; if (S.fini || (S0.zone && !S.zone)) return 9e5 - i; if (S.morts > m0) return -9000 + S.c.x * 0.001 + i; }
   const c = S.c; v = c.x + 0.35 * (Y - Math.min(Y, c.y)) + S.c.tenus * 330 + (S.kos - k0) * 420 + (c.brassard ? 200 : 0) + (S.fou && !S0.fou ? 150 : 0) + 0.35 * (tot / (hardi ? 160 : 84) - S0.c.x);
+  if (S.N.id === '3-2' && c.x > 59 * TILE && c.x < 78 * TILE && !S.zone) v = 60 * TILE - Math.abs(c.x - 72 * TILE - 32) + 1.5 * (Y - Math.min(Y, c.y));   // il connaît la bonne porte, celle du haut
   if (!c.sol && c.y > Y - 30) v -= 1500;
   return v + hardi * (c.x - S0.c.x);
 }
@@ -20,7 +21,7 @@ function robot(graine, n) {
     if (c.x > loin + 60 || (S.zone ? 1 : 0) !== zone) { loin = c.x; depuis = t; zone = S.zone ? 1 : 0; } hardi = Math.min(6, Math.max(0, t - depuis - 4) / 2);
     if (c.x > S.N.surface - 40 && !S.zone && S.N.but) { // devant le but : tirer quand le gardien saute, sinon aller chercher un ballon
       const s = !c.tenus && !S.balles.some(b => b.fin) && G.source(S); k = s ? { g: s.x < c.x - 6, d: s.x > c.x + 6 } : {}; if (c.tenus) { c.dir = 1; k.tirAppui = S.gardien.vy < -350 && S.gardien.y < Y - 20 && hasard() < 0.1; } debut = -9;
-    } else if (S.N.but && !c.tenus && c.x > S.N.finale) { const s = G.source(S); k = s ? { g: s.x < c.x - 6, d: s.x > c.x + 6 } : {}; }
+    } else if (S.N.but && !S.zone && !c.tenus && c.x > S.N.finale) { const s = G.source(S); k = s ? { g: s.x < c.x - 6, d: s.x > c.x + 6 } : {}; }
     else {
       if (t - debut >= 0.2) { const r = hasard() * 0.06; // finir le geste commencé, sauf si un autre est nettement meilleur : sinon il attend sans fin
         const suite = []; let d = t - debut; for (const [l, ...q] of plan) { if (d < l) suite.push([l - Math.max(0, d), ...q]); d -= l; } suite.push([1.4, 1]);
@@ -33,7 +34,7 @@ function robot(graine, n) {
   }
   return { ok: false, t: 300, mini, maxi, morts: S.morts, chutes, col: Math.floor(S.c.x / TILE) };
 }
-if (process.argv[2] === 'un') { const r = []; for (let i = 0; i < +process.argv[4]; i++) r.push(robot(1234 + i * 777, +process.argv[3])); console.log(JSON.stringify(r)); }
+if (process.argv[2] === 'un') { const r = []; for (let i = 0; i < +process.argv[4]; i++) r.push(robot(1234 + (i + +(process.argv[5] || 0)) * 777, +process.argv[3])); console.log(JSON.stringify(r)); }
 else {
   const { execFile } = require('child_process'), parties = +(process.argv[2] || 5);
   // trois programmes à la fois au maximum : six à la fois ont coïncidé avec un blocage du Mac
