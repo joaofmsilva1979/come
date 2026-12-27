@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = 12;   // même numéro que le cache de sw.js, vérifié par tests.js
+const VERSION = 13;   // même numéro que le cache de sw.js, vérifié par tests.js
 const { TILE, ROWS, SOL, COLS, BMAX, T, NIVEAUX } = G;
 let H = 720; const ENCRE = '#1d1026', IVOIRE = '#fff6e0', JAUNE = '#ffc61a', BLEU = '#0b6fe0';
 const cv = document.getElementById('jeu'), ctx = cv.getContext('2d');
@@ -68,7 +68,7 @@ function banderole(x, y, t) {
 }
 
 let gel = 0, tasse = 0, enLair = false;
-let S = G.nouvelle(), etat = 'titre', effets = [], bulle = null, secousse = 0, carteT = 0, dialogue = [], bilan = { secrets: 0, buts: 0 };
+let enAccueil = null, S = G.nouvelle(), etat = 'titre', effets = [], bulle = null, secousse = 0, carteT = 0, dialogue = [], bilan = { secrets: 0, buts: 0 };
 function lancer(n, garde) { taire(); S = G.nouvelle(n, garde); effets = []; bulle = null; dialogue = []; etat = 'carte'; carteT = voyage() ? 3.2 : 2.6; }
 const voyage = () => S.N.id.endsWith('-1') && S.n > 0;   // nouvelle ville : on prend le bus
 // à Lisbonne, papa et maman se relaient après chaque but ; celui qui vient d'encaisser reste le temps de bouder
@@ -273,7 +273,7 @@ const TOUCHES = { ArrowLeft: 'g', ArrowRight: 'd', ArrowUp: 's', ' ': 's' };
 addEventListener('keydown', e => {
   if (panneauOuvert()) { if (e.key === 'Escape') { panneauOuvert().classList.remove('ouvert'); puisJouer = false; } return; }
   if (e.key === 'm' || e.key === 'M') { audio(); reglerSon(); return; }
-  if (etat === 'tirs') { if (e.key === 'Escape') quitterSeance(); return; }
+  if (etat === 'tirs') { if (e.key === 'Escape') demanderSortie(); return; }
   audio(); const k = TOUCHES[e.key], tir = e.key === 'x' || e.key === 'X';
   if (!k && !tir && !'pPrR'.includes(e.key)) return;
   e.preventDefault(); if (e.repeat) return;
@@ -561,7 +561,7 @@ function boucle(now) {
     evenements(); if (S.fini && S.finT > 0.5) noterScore();
   }
   carteT -= dt; if (etat === 'carte' && carteT <= 0) { etat = 'jeu'; reste = 0; }
-  $('menu').classList.toggle('ouvert', etat === 'titre'); $('pause').classList.toggle('ouvert', etat === 'pause'); $('son').classList.toggle('ouvert', etat === 'titre' || etat === 'pause'); ambiance();
+  $('menu').classList.toggle('ouvert', etat === 'titre'); if (document.body.classList.toggle('accueil', etat === 'titre') !== enAccueil) { enAccueil = etat === 'titre'; $('tourne-aide').textContent = enAccueil ? '' : 'Tourne ton appareil pour continuer'; } $('pause').classList.toggle('ouvert', etat === 'pause'); $('son').classList.toggle('ouvert', etat === 'titre' || etat === 'pause'); ambiance();
   if (etat === 'titre') ecranTitre(now); else if (etat === 'scores') ecranScores(); else if (etat === 'carte') ecranCarte(); else if (etat === 'fete') ecranFete(now); else if (etat === 'tirs') ecranSeance(dt, now); else dessiner(dt);
   requestAnimationFrame(boucle);
 }

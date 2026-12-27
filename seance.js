@@ -13,7 +13,9 @@ function ouvrirSeance(premier, enLigne, id = 0) {
   etat = 'tirs'; document.body.classList.add('seance'); taille(); dire('allez', true);
 }
 const Moi = () => Ligne.moi, tireur = () => R.score(D.liste).tireur ? autre(D.premier) : D.premier;
-function quitterSeance(dit = true) { if (D && D.enLigne && dit) Ligne.envoyer({ t: 'quitte' }); D = null; trait = null; taire(); etat = 'titre'; document.body.classList.remove('seance'); taille(); }
+// la croix ouvre un vrai choix ; contre l'ordinateur, le jeu attend
+function demanderSortie() { if (!D || D.phase === 'fin') { quitterSeance(); return; } trait = null; $('sortie-texte').textContent = D.enLigne ? `Quitter arrête la séance pour ${NOMS[autre(Moi())]} aussi.` : 'Séance en pause'; $('sortie').classList.add('ouvert'); }
+function quitterSeance(dit = true) { $('sortie').classList.remove('ouvert'); if (D && D.enLigne && dit) Ligne.envoyer({ t: 'quitte' }); D = null; trait = null; taire(); etat = 'titre'; document.body.classList.remove('seance'); taille(); }
 // la vue du moment : derrière le tireur, ou dans le but derrière le gardien
 const V = () => R.vue(W, H, (D.phase === 'bilan' ? D.quiTirait : tireur()) !== Moi() && D.phase !== 'fin', ST);
 
@@ -43,7 +45,7 @@ let trait = null;
 const FERMER = () => ({ x: W - SR - 56, y: H > W ? V().tab + 150 : 56, r: 34 });
 function doigtBas(p, e) {
   const u = FERMER();
-  if (Math.hypot(p.x - u.x, p.y - u.y) < 48) { if (D.phase === 'fin' || D.sortie > 0) quitterSeance(); else D.sortie = 3; return; }
+  if (Math.hypot(p.x - u.x, p.y - u.y) < 48) { demanderSortie(); return; }
   if (D.phase === 'vs') return;
   if (D.phase === 'fin') { if (D.t > 1 && Math.abs(p.y - H / 2 - 260) < 70) { if (p.x < W / 2) revanche(); else quitterSeance(); } return; }
   if (!trait) trait = { id: e.pointerId, pts: [{ ...p, t: e.timeStamp }] };
@@ -64,7 +66,8 @@ const attendAutre = () => D.enLigne && !Ligne.la;
 
 // ---------- Déroulement ----------
 function avancerSeance(dt) {
-  const moiTire = tireur() === Moi(); D.sortie -= dt; if (D.aide > 0) D.aide -= dt; if (D.subite > 0) D.subite -= dt;
+  if ($('sortie').classList.contains('ouvert')) { if (D.phase === 'fin') $('sortie').classList.remove('ouvert'); else if (!D.enLigne) return; }
+  const moiTire = tireur() === Moi(); if (D.aide > 0) D.aide -= dt; if (D.subite > 0) D.subite -= dt;
   if (attendAutre() && D.phase !== 'fin') { D.attente += dt; if (D.attente > 30) { D.phase = 'fin'; D.t = 0; D.abandon = true; D.gagnant = null; } if (D.phase !== 'bilan') return; } else D.attente = 0;
   if (D.phase === 'vs') { D.t += dt; if (D.t > 2.2) { D.phase = 'vise'; D.t = 0; } }
   else if (D.phase === 'vise') {
@@ -190,7 +193,7 @@ function tableau(v, now) {
   }
   const b = q => s.buts[q === D.premier ? 0 : 1]; texte(`${b('come')}–${b('charlie')}`, M, y0 + 62, 46); croix();
 }
-function croix() { const u = FERMER(); rond(u, false, 34, D.sortie > 0 ? '#e8352f' : '#12263f'); ctx.strokeStyle = '#fff'; ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(u.x - 11, u.y - 11); ctx.lineTo(u.x + 11, u.y + 11); ctx.moveTo(u.x + 11, u.y - 11); ctx.lineTo(u.x - 11, u.y + 11); ctx.stroke(); if (D.sortie > 0) texte('Encore pour quitter', W - SR - 24, u.y + 66, 22, IVOIRE, 'right'); }
+function croix() { const u = FERMER(); rond(u, false, 34, '#12263f'); ctx.strokeStyle = '#fff'; ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(u.x - 11, u.y - 11); ctx.lineTo(u.x + 11, u.y + 11); ctx.moveTo(u.x + 11, u.y - 11); ctx.lineTo(u.x - 11, u.y + 11); ctx.stroke(); }
 function ecranVS(v, now) {
   const debout = H > W, u = Math.min(1, D.t / 0.45), g = 1 - (1 - u) ** 3, M = v.cx, y = H / 2 + (debout ? 210 : 190), k = debout ? 1.15 : 1.25, e = (debout ? 185 : 330) + (1 - g) * W * 0.6;
   fondSeance({ ...v, herbe: H * 0.72 }); voile(0.35);
@@ -216,7 +219,7 @@ function messages(now, moiTire, tr, v) {
   } else if (D.phase === 'fin') {
     voile(0.55); const g = D.gagnant, s = R.score(D.liste), b = q => s.buts[q === D.premier ? 0 : 1]; texte(D.abandon ? `${NOMS[autre(Moi())]} est parti` : `${NOMS[g].toUpperCase()} GAGNE !`, M, C + 170, D.abandon ? 60 : debout ? 74 : 92, JAUNE);
     if (g) { texte(`Côme ${b('come')} – ${b('charlie')} Charlie`, M, C + 222, 38); pose(g, 'victoire', M - 110, C + 545 - Math.abs(Math.sin(now / 200)) * 24, 0.95); pose(autre(g), 'decu', M + 130, C + 545, 0.72); }
-    if (D.t > 1) { const parti = D.abandon || D.parti || attendAutre(); if (!parti) { boite(M - 340, C + 578, 320, 84, 30, D.demande ? '#2fc45a' : '#e8352f', 5); texte(D.demande ? 'Revanche acceptée ?' : D.revanche ? 'On attend…' : 'Revanche', M - 180, C + 632, D.demande ? 27 : 36); } boite(M + 20, C + 578, 320, 84, 30, '#12263f', 5); texte('Terminer', M + 180, C + 632, 36); }
+    if (D.t > 1) { const parti = D.abandon || D.parti || attendAutre(); if (!parti) { boite(M - 340, C + 578, 320, 84, 30, D.demande ? '#2fc45a' : '#e8352f', 5); texte(D.demande ? 'Revanche acceptée ?' : D.revanche ? 'On attend…' : 'Revanche', M - 180, C + 632, D.demande ? 27 : 36); } boite(M + 20, C + 578, 320, 84, 30, '#12263f', 5); texte('Menu principal', M + 180, C + 632, 34); }
   }
 }
 
@@ -291,7 +294,10 @@ function montrerLigne(note = '') {
   for (const q of [$('tirs'), $('defi')]) for (const n of ['pointerdown', 'pointermove', 'touchstart', 'touchmove', 'keydown', 'selectstart', 'contextmenu']) q.addEventListener(n, e => e.stopPropagation());
   document.addEventListener('visibilitychange', () => { if (document.hidden) { trait = null; Ligne.fermer(); clearTimeout(Ligne.minuterie); } else { Ligne.essai = 0; Ligne.connecter(); } });
   addEventListener('resize', () => { trait = null; });
-  $('tourne-tirs').addEventListener('click', () => { audio(); $('ouvrir-tirs').click(); }); for (const n of ['pointerdown', 'touchstart']) $('tourne-tirs').addEventListener(n, e => e.stopPropagation());
+  clic('sortie-non', () => $('sortie').classList.remove('ouvert')); clic('sortie-oui', () => quitterSeance());
+  clic('tourne-tirs', () => $('ouvrir-tirs').click()); clic('tourne-menu', arreter);
+  clic('tourne-aventure', () => { $('tourne-aide').textContent = 'Tourne ton appareil. Rien ne bouge ? Ouvre le centre de contrôle et touche le cadenas de rotation.'; });
+  for (const q of [$('tourne'), $('sortie')]) for (const n of ['pointerdown', 'pointermove', 'touchstart', 'touchmove']) q.addEventListener(n, e => e.stopPropagation());
   addEventListener('online', () => Ligne.connecter());
   setInterval(() => { if (!Ligne.ouvert) return; if (Date.now() - Ligne.pong > 25000) { Ligne.connecter(); return; } Ligne.ws.send('ping'); }, 10000);
   montrerLigne(); Ligne.connecter();

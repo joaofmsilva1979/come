@@ -18,8 +18,19 @@ html,body{margin:0;height:100%;overflow:hidden;background:#12263f;touch-action:n
 canvas{position:absolute;display:block}
 #safe{position:absolute;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 body.seance #tourne{display:none!important}
-#tourne button{min-height:60px;padding:0 22px;border:2px solid #fff;border-radius:30px;background:#e8352f;color:#fff;font:800 18px system-ui,-apple-system,sans-serif}
-#tourne{flex-direction:column;gap:28px;display:none;position:absolute;inset:0;background:#12263f;color:#fff;font:700 24px system-ui;align-items:center;justify-content:center;text-align:center;padding:24px}
+#tourne h1{margin:0;font-size:30px}
+#tourne img{border-radius:24px}
+#tourne #tourne-aventure{background:#ffc61a;color:#1d1026}
+#tourne #tourne-menu{background:#12263f}
+#tourne span:empty,body.accueil #tourne .partie,body:not(.accueil) #tourne .accueil{display:none}
+#sortie{display:none;position:fixed;inset:0;z-index:2;background:rgba(10,16,30,.6);align-items:center;justify-content:center;touch-action:none}
+#sortie.ouvert{display:flex}
+#sortie div{width:min(320px,80vw);padding:18px;border:3px solid #fff;border-radius:24px;background:#12263f;color:#fff;font:700 18px/1.3 system-ui,-apple-system,sans-serif;text-align:center}
+#sortie p{margin:0 0 4px}
+#sortie button{display:block;width:100%;min-height:56px;margin-top:12px;border:2px solid #fff;border-radius:28px;background:#e8352f;color:#fff;font:800 18px system-ui,-apple-system,sans-serif}
+#sortie #sortie-non{background:#ffc61a;color:#1d1026}
+#tourne button{width:min(300px,80vw);min-height:60px;padding:0 22px;border:2px solid #fff;border-radius:30px;background:#e8352f;color:#fff;font:800 18px system-ui,-apple-system,sans-serif}
+#tourne{flex-direction:column;gap:18px;display:none;position:absolute;inset:0;background:#12263f;color:#fff;font:700 24px system-ui;align-items:center;justify-content:center;text-align:center;padding:24px}
 @media (orientation:portrait) and (pointer:coarse){#tourne{display:flex}}
 #menu{display:none;position:fixed;inset:auto 0 0;z-index:1;justify-content:space-between;align-items:flex-end;pointer-events:none;padding:0 max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
 #menu.ouvert{display:flex}
@@ -53,6 +64,7 @@ body.seance #tourne{display:none!important}
 #installer p{margin:8px auto}
 #installer .qr{width:150px;border-radius:12px;background:#fff}
 #menu #ouvrir-tirs{background:#e8352f;font-size:15px;padding:4px 2px;min-height:62px}
+@media (orientation:portrait) and (pointer:coarse){#menu #ouvrir-tirs{display:none}}
 .choix{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
 .panneau .choix button{margin:0;min-width:130px;background:#12263f;color:#fff;border:3px solid #fff}
 .panneau .choix button[aria-pressed=true]{background:#ffc61a;color:#1d1026}
@@ -81,7 +93,9 @@ body.seance #tourne{display:none!important}
 <body>
 <div id="safe"></div>
 <canvas id="jeu" role="img" aria-label="Le jeu de Côme"></canvas>
-<div id="tourne"><span>Tourne ton appareil pour jouer</span><button id="tourne-tirs" type="button">⚽ Tirs au but, sans tourner</button></div>
+<div id="tourne"><img class="accueil" src="icons/apple-touch-icon.png" alt="" width="110" height="110"><h1 class="accueil">Côme, le roi du jongle</h1>
+<button id="tourne-aventure" class="accueil" type="button">▶ L’aventure</button><button id="tourne-tirs" class="accueil" type="button">⚽ Tirs au but</button>
+<span id="tourne-aide" role="status"></span><button id="tourne-menu" class="partie" type="button">Menu principal</button></div>
 <nav id="menu" aria-label="Informations">
 <div><button id="ouvrir-tirs" type="button">⚽ Tirs au but<small id="tirs-petit">au doigt</small></button><button id="ouvrir-installer" type="button">Installer l’appli</button><button id="ouvrir-regles" type="button">Règles du jeu</button></div>
 <div><a href="confidentialite.html">Confidentialité<small id="version"></small></a></div>
@@ -144,8 +158,9 @@ body.seance #tourne{display:none!important}
 <p id="ligne-etat" role="status"></p>
 <button id="tirs-defi" type="button"></button></div>
 <p id="ligne-bientot">Bientôt : Côme et Charlie pourront se défier en ligne.</p></div>
-<button id="tirs-fermer" class="discret" type="button">Retour</button>
+<button id="tirs-fermer" type="button">Menu principal</button>
 </div>
+<div id="sortie" role="dialog" aria-modal="true" aria-label="Quitter la séance"><div><p id="sortie-texte"></p><button id="sortie-non" type="button">▶ Continuer</button><button id="sortie-oui" type="button">Menu principal</button></div></div>
 <div id="defi" role="alertdialog" aria-labelledby="defi-texte"><span id="defi-texte"></span><small id="defi-niveau">Ton niveau recommencera à son début.</small><button id="defi-oui" type="button">J’accepte !</button><button id="defi-non" type="button">Plus tard</button></div>
 <nav id="pause" aria-label="Pause">
 <button id="pause-reprendre" type="button">▶ Reprendre</button>
