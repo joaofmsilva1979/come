@@ -1,12 +1,19 @@
 // Règles de la séance de tirs au but, sans affichage. Les deux appareils font le même calcul : même tir + même plongeon = même résultat.
 (function (racine) {
   'use strict';
-  const LIGNE = 400, PX = 92, BALLE_Y = 612, HORIZON = 226;   // écran de 720 de haut ; PX = pixels par mètre sur la ligne de but
+  // Tout est en mètres : X vers la droite du tireur, Y vers le haut. La vue (couché ou debout, tireur ou gardien) ne change que l'image.
+  function vue(W, H, garde, marge = 0) {
+    const debout = H > W, cx = W / 2; let v;   // px, loin : pixels par mètre sur la ligne de but et au point de penalty ; ligne, balle : leur hauteur à l'écran
+    if (garde) v = debout ? { px: 90, loin: 40, ligne: H * 0.7, balle: H * 0.5, kg: 0.95, kt: 0.42, cote: 100 } : { px: 112, loin: 46, ligne: 620, balle: 408, kg: 0.78, kt: 0.42, cote: 100 };
+    else v = debout ? { px: 72, loin: 215, ligne: H * 0.46, balle: H * 0.76, kg: 0.46, kt: 1.15, cote: 165 } : { px: 92, loin: 204.4, ligne: 400, balle: 636, kg: 0.52, kt: 0.82, cote: 118 };
+    v.haut = (v.balle - v.ligne) / (v.loin - v.px); v.horizon = v.ligne - v.haut * v.px; v.herbe = garde ? v.balle - 34 : v.ligne - 28;
+    return Object.assign(v, { garde: !!garde, cx, sens: garde ? -1 : 1, tab: debout ? Math.max(16, marge + 8) : 12, echelle: d => 1 / (d / v.loin + (1 - d) / v.px), metres: p => ({ x: v.sens * (p.x - cx) / v.px, y: (v.ligne - p.y) / v.px }) });
+  }
   const LARG = 3.66, HAUT = 2.44, TIRS = 5, COURSE = 0.55, PLONGE = 0.42;
   const borne = (v, a, b) => Math.max(a, Math.min(b, v)), dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
   // tracé du doigt → tir. Où le doigt s'arrête = la cible ; sa vitesse = la force ; sa courbe = l'effet.
-  function geste(pts, W) {
+  function geste(pts, v) {
     if (pts.length < 2) return null;
     const d = pts[0], f = pts[pts.length - 1]; let i0 = 0, i1 = pts.length - 1;
     while (i0 < i1 - 1 && dist(pts[i0 + 1], d) < 10) i0++;   // le temps passé immobile, au départ ou à l'arrivée, ne ralentit pas le tir
@@ -14,10 +21,10 @@
     if (d.y - f.y < 40) return null;
     let long = 0, ecart = 0; const cx = f.x - d.x, cy = f.y - d.y, corde = Math.hypot(cx, cy);
     for (let i = i0 + 1; i <= i1; i++) { long += dist(pts[i], pts[i - 1]); const e = (cy * (d.x - pts[i].x) + cx * (pts[i].y - d.y)) / corde; if (Math.abs(e) > Math.abs(ecart)) ecart = e; }
-    const v = long / Math.max(16, pts[i1].t - pts[i0].t) * 1000, courbe = ecart / corde;
-    let X = (f.x - W / 2) / PX, Y = (LIGNE - f.y) / PX;
-    if (Y < 0) { X = (f.x - W / 2) * (BALLE_Y - LIGNE) / Math.max(30, BALLE_Y - f.y) / PX; Y = 0; }   // doigt arrêté avant le but : à ras de terre, dans la même direction
-    return propre({ X, Y, p: (v - 450) / 1950, effet: Math.abs(courbe) < 0.05 ? 0 : courbe, passe: v < 450 });
+    const vite = long / Math.max(16, pts[i1].t - pts[i0].t) * 1000, courbe = ecart / corde;
+    let { x: X, y: Y } = v.metres(f);
+    if (Y < 0) { const b = v.balle - 0.12 * v.loin; X = (f.x - v.cx) * (b - v.ligne) / Math.max(30, b - f.y) / v.px; Y = 0; }   // doigt arrêté avant le but : à ras de terre, dans la même direction
+    return propre({ X, Y, p: (vite - 450) / 1950, effet: Math.abs(courbe) < 0.05 ? 0 : courbe, passe: vite < 450 });
   }
   // tout tir reçu du réseau repasse ici
   function propre(t) {
@@ -27,13 +34,12 @@
   const propreP = q => q && Number.isFinite(+q.x) && Number.isFinite(+q.y) && Number.isFinite(+q.t) ? { x: borne(+q.x, -3.4, 3.4), y: borne(+q.y, 0.25, 2.3), t: borne(+q.t, -COURSE, 9) } : null;
   const duree = t => t.passe ? 2 : 1.35 - 0.8 * t.p;
   const kmh = t => t.passe ? 12 : Math.round(35 + 75 * t.p);
-  const echelle = u => PX * 20 / (9 + 11 * u);
   // u : 0 au départ, 1 sur la ligne de but
-  function ballon(t, u, W) {
+  function ballon(t, u, v) {
     if (t.passe) u = 0.6 * (1 - (1 - Math.min(1, u)) ** 2);
-    const e = echelle(u), haut = t.passe || t.Y < 0.4 ? 0 : (1 - t.p) * 0.9, s = Math.sin(Math.PI * Math.min(1, u));
+    const e = v.echelle(1 - u), haut = t.passe || t.Y < 0.4 ? 0 : (1 - t.p) * 0.9, s = Math.sin(Math.PI * Math.min(1, u));
     const x = t.X * u + t.effet * 3.6 * s, y = (t.passe ? 0.12 : 0.12 + (t.Y - 0.12) * u) + haut * s;
-    return { x: W / 2 + x * e, y: HORIZON + (BALLE_Y + 24 - HORIZON) * 9 / (9 + 11 * u) - y * e, r: 0.13 * e };
+return { x: v.cx + v.sens * x * e, y: v.horizon + v.haut * e - y * e, r: 0.13 * e + (v.garde ? 5 : 0) };   // au loin, un ballon à l'échelle serait invisible
   }
   // où sont le corps et les gants, t secondes après la frappe
   function gardien(q, t) {
@@ -67,6 +73,6 @@
     const cote = h() < 0.5 ? -1 : 1, rate = h() < 0.1;
     return propre({ X: cote * (rate ? 3.6 + h() : 0.6 + h() * 2.7), Y: 0.2 + h() * 1.9, p: 0.05 + Math.min(n, 10) * 0.025 + h() * 0.3, effet: h() < 0.35 ? (h() - 0.5) * 0.5 : 0, passe: false });
   }
-  const Tirs = { LIGNE, PX, BALLE_Y, LARG, HAUT, TIRS, COURSE, geste, propre, propreP, duree, kmh, ballon, gardien, resultat, score, ordiPlonge, ordiTire };
+  const Tirs = { vue, LARG, HAUT, TIRS, COURSE, geste, propre, propreP, duree, kmh, ballon, gardien, resultat, score, ordiPlonge, ordiTire };
   if (typeof module !== 'undefined') module.exports = Tirs; else racine.Tirs = Tirs;
 })(this);

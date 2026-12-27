@@ -1,11 +1,13 @@
 'use strict';
-const VERSION = 10;   // même numéro que le cache de sw.js, vérifié par tests.js
+const VERSION = 11;   // même numéro que le cache de sw.js, vérifié par tests.js
 const { TILE, ROWS, SOL, COLS, BMAX, T, NIVEAUX } = G;
-const H = 720, ENCRE = '#1d1026', IVOIRE = '#fff6e0', JAUNE = '#ffc61a', BLEU = '#0b6fe0';
+let H = 720; const ENCRE = '#1d1026', IVOIRE = '#fff6e0', JAUNE = '#ffc61a', BLEU = '#0b6fe0';
 const cv = document.getElementById('jeu'), ctx = cv.getContext('2d');
-let W = 1280, ech = 1, offX = 0, offY = 0, SL = 0, SR = 0;
+let W = 1280, ech = 1, offX = 0, offY = 0, SL = 0, SR = 0, ST = 0;
 function taille() {
-  W = Math.round(Math.min(1600, Math.max(960, H * innerWidth / innerHeight)));
+  // seule la séance de tirs au but se joue aussi debout
+  if (document.body.classList.contains('seance') && innerHeight > innerWidth) { W = 720; H = Math.round(Math.min(1600, Math.max(960, W * innerHeight / innerWidth))); }
+  else { H = 720; W = Math.round(Math.min(1600, Math.max(960, H * innerWidth / innerHeight))); }
   ech = Math.min(innerWidth / W, innerHeight / H);
   const d = Math.min(devicePixelRatio || 1, 2);
   cv.width = Math.round(W * ech * d); cv.height = Math.round(H * ech * d);
@@ -14,7 +16,7 @@ function taille() {
   cv.style.left = offX + 'px'; cv.style.top = offY + 'px';
   ctx.setTransform(ech * d, 0, 0, ech * d, 0, 0);
   const st = getComputedStyle(document.getElementById('safe'));
-  SL = parseFloat(st.paddingLeft) / ech || 0; SR = parseFloat(st.paddingRight) / ech || 0;
+  SL = parseFloat(st.paddingLeft) / ech || 0; SR = parseFloat(st.paddingRight) / ech || 0; ST = parseFloat(st.paddingTop) / ech || 0;
 }
 addEventListener('resize', taille); taille();
 

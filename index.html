@@ -16,7 +16,9 @@
 html,body{margin:0;height:100%;overflow:hidden;background:#12263f;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 canvas{position:absolute;display:block}
 #safe{position:absolute;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-#tourne{display:none;position:absolute;inset:0;background:#12263f;color:#fff;font:700 24px system-ui;align-items:center;justify-content:center;text-align:center;padding:24px}
+body.seance #tourne{display:none!important}
+#tourne button{min-height:60px;padding:0 22px;border:2px solid #fff;border-radius:30px;background:#e8352f;color:#fff;font:800 18px system-ui,-apple-system,sans-serif}
+#tourne{flex-direction:column;gap:28px;display:none;position:absolute;inset:0;background:#12263f;color:#fff;font:700 24px system-ui;align-items:center;justify-content:center;text-align:center;padding:24px}
 @media (orientation:portrait) and (pointer:coarse){#tourne{display:flex}}
 #menu{display:none;position:fixed;inset:auto 0 0;z-index:1;justify-content:space-between;align-items:flex-end;pointer-events:none;padding:0 max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
 #menu.ouvert{display:flex}
@@ -76,7 +78,7 @@ canvas{position:absolute;display:block}
 <body>
 <div id="safe"></div>
 <canvas id="jeu" role="img" aria-label="Le jeu de Côme"></canvas>
-<div id="tourne">Tourne ton appareil pour jouer</div>
+<div id="tourne"><span>Tourne ton appareil pour jouer</span><button id="tourne-tirs" type="button">⚽ Tirs au but, sans tourner</button></div>
 <nav id="menu" aria-label="Informations">
 <div><button id="ouvrir-tirs" type="button">⚽ Tirs au but<small id="tirs-petit">au doigt</small></button><button id="ouvrir-installer" type="button">Installer l’appli</button><button id="ouvrir-regles" type="button">Règles du jeu</button></div>
 <div><a href="confidentialite.html">Confidentialité<small id="version"></small></a></div>

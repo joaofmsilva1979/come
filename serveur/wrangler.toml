@@ -12,11 +12,14 @@ enabled = false
 name = "SALLE"
 class_name = "Salle"
 
-[[ratelimits]]
+[[durable_objects.bindings]]
 name = "FREIN"
-namespace_id = "1029"
-simple = { limit = 20, period = 60 }
+class_name = "Frein"
 
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Salle"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Frein"]

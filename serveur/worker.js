@@ -11,11 +11,16 @@ export default {
     if (!ORIGINES.includes(req.headers.get('origin'))) return new Response('origine refusée', { status: 403 });
     if (req.headers.get('upgrade') !== 'websocket') return new Response('WebSocket attendu', { status: 426 });
     // 20 connexions par minute et par réseau : assez pour jouer, trop peu pour deviner un mot secret
-    const { success } = await env.FREIN.limit({ key: reseau(req.headers.get('cf-connecting-ip')) });
-    if (!success) return new Response('trop d’essais', { status: 429 });
+    const passe = await env.FREIN.get(env.FREIN.idFromName(reseau(req.headers.get('cf-connecting-ip')))).passe();
+    if (!passe) return new Response('trop d’essais', { status: 429 });
     return env.SALLE.get(env.SALLE.idFromName(m[1])).fetch(req);
   },
 };
+
+// un compteur par réseau, en mémoire seulement. Le limiteur intégré de Cloudflare laissait tout passer (80 sur 80, mesuré le 2026-12-27).
+export class Frein extends DurableObject {
+  passe() { const t = Date.now(); if (!this.debut || t - this.debut > 60000) { this.debut = t; this.n = 0; } return ++this.n <= 20; }
+}
 
 // une salle dort dès que plus personne ne parle : les connexions restent ouvertes, sans temps facturé
 export class Salle extends DurableObject {
