@@ -275,7 +275,7 @@ function accepter() { const premier = autre(Ligne.moi), id = Date.now(); Ligne.a
 function montrerLigne(note = '') {
   const lui = NOMS[autre(Ligne.moi)], pret = Ligne.code.length >= 8; $('ligne').hidden = !SERVEUR; $('ligne-bientot').hidden = !!SERVEUR;
   for (const n of ['come', 'charlie']) $('moi-' + n).setAttribute('aria-pressed', String(Ligne.moi === n));
-  $('tirs-ordi').textContent = `S’entraîner contre ${lui} (l’ordi)`; $('tirs-defi').textContent = Ligne.attend ? 'Annuler le défi' : `Défier ${lui}`; $('tirs-defi').disabled = !Ligne.la;
+  $('tirs-ordi').textContent = '▶ Jouer contre l’ordi'; $('tirs-defi').textContent = Ligne.attend ? 'Annuler le défi' : `Défier ${lui}`; $('tirs-defi').disabled = !Ligne.la;
   $('ligne-etat').textContent = note || (!pret ? '8 lettres ou plus, le même sur les deux appareils.' : Ligne.double ? `${NOMS[Ligne.moi]} est déjà connecté sur un autre appareil. Choisis l’autre joueur, ou touche ton nom pour revenir ici.` : !Ligne.ouvert ? 'Connexion…' : Ligne.attend ? `On attend la réponse de ${lui}…` : Ligne.la ? `🟢 ${lui} est là !` : `${lui} n’a pas encore ouvert le jeu.`);
   for (const n in R.NIVEAUX) $('niv-' + n).setAttribute('aria-pressed', String(niveau === n)); $('tirs-petit').textContent = Ligne.la ? `🟢 ${lui} est là !` : 'au doigt';
 }
