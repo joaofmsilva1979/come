@@ -9,7 +9,7 @@
     v.haut = (v.balle - v.ligne) / (v.loin - v.px); v.horizon = v.ligne - v.haut * v.px; v.herbe = garde ? v.balle - 34 : v.ligne - 28;
     return Object.assign(v, { garde: !!garde, cx, sens: garde ? -1 : 1, tab: debout ? Math.max(16, marge + 8) : 12, echelle: d => 1 / (d / v.loin + (1 - d) / v.px), metres: p => ({ x: v.sens * (p.x - cx) / v.px, y: (v.ligne - p.y) / v.px }) });
   }
-  const LARG = 3.66, HAUT = 2.44, TIRS = 5, COURSE = 0.55, PLONGE = 0.42;
+  const LARG = 3.66, HAUT = 2.44, TIRS = 5, COURSE = 0.55, PLONGE = 0.42, PRISE = 0.44;
   const borne = (v, a, b) => Math.max(a, Math.min(b, v)), dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
   // tracé du doigt → tir. Où le doigt s'arrête = la cible ; sa vitesse = la force ; sa courbe = l'effet.
@@ -24,7 +24,7 @@
     const vite = long / Math.max(16, pts[i1].t - pts[i0].t) * 1000, courbe = ecart / corde;
     let { x: X, y: Y } = v.metres(f);
     if (Y < 0) { const b = v.balle - 0.12 * v.loin; X = (f.x - v.cx) * (b - v.ligne) / Math.max(30, b - f.y) / v.px; Y = 0; }   // doigt arrêté avant le but : à ras de terre, dans la même direction
-    return propre({ X, Y, p: (vite - 450) / 1950, effet: Math.abs(courbe) < 0.05 ? 0 : courbe, passe: vite < 450 });
+    return propre({ X, Y, p: (vite - 450) / 3750, effet: Math.abs(courbe) < 0.05 ? 0 : courbe, passe: vite < 450 });
   }
   // tout tir reçu du réseau repasse ici
   function propre(t) {
@@ -32,7 +32,7 @@
     return { X: n(t.X, -9, 9), Y: n(t.Y, 0.12, 5), p: n(t.p, 0, 1), effet: n(t.effet, -0.35, 0.35), passe: !!t.passe };
   }
   const propreP = q => q && Number.isFinite(+q.x) && Number.isFinite(+q.y) && Number.isFinite(+q.t) ? { x: borne(+q.x, -3.4, 3.4), y: borne(+q.y, 0.25, 2.3), t: borne(+q.t, -COURSE, 9) } : null;
-  const duree = t => t.passe ? 2 : 1.35 - 0.8 * t.p;
+  const duree = t => t.passe ? 2 : 1.3 - 0.8 * t.p;
   const kmh = t => t.passe ? 12 : Math.round(35 + 75 * t.p);
   // u : 0 au départ, 1 sur la ligne de but
   function ballon(t, u, v) {
@@ -51,11 +51,16 @@ return { x: v.cx + v.sens * x * e, y: v.horizon + v.haut * e - y * e, r: 0.13 * 
   function resultat(t, q) {
     if (t.passe) return 'passe';
     const a = Math.abs(t.X);
-    if (a < LARG + 0.14 && t.Y < HAUT + 0.14 && (a > LARG - 0.1 || t.Y > HAUT - 0.1)) return 'poteau';
+    if (a < LARG + 0.14 && t.Y < HAUT + 0.14 && (a > LARG - 0.03 || t.Y > HAUT - 0.03)) return 'poteau';   // un peu plus à l'intérieur : poteau rentrant
     if (a > LARG || t.Y > HAUT) return 'dehors';
-    const g = gardien(q, duree(t)), A = g.corps, B = g.mains, l = (B.x - A.x) ** 2 + (B.y - A.y) ** 2, k = l ? borne(((t.X - A.x) * (B.x - A.x) + (t.Y - A.y) * (B.y - A.y)) / l, 0, 1) : 0;
-    return Math.hypot(t.X - A.x - k * (B.x - A.x), t.Y - A.y - k * (B.y - A.y)) < 0.52 ? 'arret' : 'but';
+    return ecart(t, q) < PRISE ? 'arret' : 'but';
   }
+  // distance entre le ballon et le gardien, du corps jusqu'aux gants, quand le ballon arrive
+  function ecart(t, q) {
+    const g = gardien(q, duree(t)), A = g.corps, B = g.mains, l = (B.x - A.x) ** 2 + (B.y - A.y) ** 2, k = l ? borne(((t.X - A.x) * (B.x - A.x) + (t.Y - A.y) * (B.y - A.y)) / l, 0, 1) : 0;
+    return Math.hypot(t.X - A.x - k * (B.x - A.x), t.Y - A.y - k * (B.y - A.y));
+  }
+  const claque = (t, q) => ecart(t, q) > 0.24;   // du bout des gants : repoussé, pas capté
   // liste : résultats dans l'ordre, un tireur sur deux. Cinq tirs chacun, puis mort subite.
   function score(liste) {
     const buts = [0, 0], tires = [0, 0]; liste.forEach((r, i) => { tires[i % 2]++; if (r === 'but') buts[i % 2]++; });
@@ -64,15 +69,20 @@ return { x: v.cx + v.sens * x * e, y: v.horizon + v.haut * e - y * e, r: 0.13 * 
     else if (tires[0] === tires[1] && buts[0] !== buts[1]) gagnant = buts[0] > buts[1] ? 0 : 1;
     return { buts, tires, gagnant, tireur: liste.length % 2, subite: liste.length >= TIRS * 2 && gagnant === null };
   }
-  // gardien de l'ordinateur : il lit le départ du ballon, donc l'effet le trompe
-  function ordiPlonge(t, h = Math.random) {
-    let x = t.X + t.effet * 3.5 + (h() - 0.5) * 2.6; if (h() < 0.3) x = -x;
-    return propreP({ x, y: t.Y + (h() - 0.5) * 0.9, t: 0.2 + h() * 0.28 });
+  // l'ordinateur : trop = part du mauvais côté, flou = imprécision (m), leurre = combien l'effet le trompe, retard = réaction (s)
+  const NIVEAUX = {
+    facile: { trop: 0.4, flou: 3, leurre: 5, retard: 0.3, force: [0.05, 0.35], courbe: 0.2, feinte: 0, large: 2.4, rate: 0.14 },
+    normal: { trop: 0.24, flou: 1.9, leurre: 3.5, retard: 0.2, force: [0.5, 0.8], courbe: 0.45, feinte: 0.35, large: 3, rate: 0.1 },
+    pro: { trop: 0.17, flou: 1.35, leurre: 2, retard: 0.1, force: [0.6, 0.95], courbe: 0.7, feinte: 0.7, large: 3.3, rate: 0.06 },
+  };
+  function ordiPlonge(t, niv = 'normal', h = Math.random) {
+    const N = NIVEAUX[niv]; let x = t.X + t.effet * N.leurre + (h() - 0.5) * N.flou; if (h() < N.trop) x = -x;
+    return propreP({ x, y: t.Y + (h() - 0.5) * N.flou * 0.5, t: N.retard + h() * 0.2 });
   }
-  function ordiTire(n, h = Math.random) {
-    const cote = h() < 0.5 ? -1 : 1, rate = h() < 0.1;
-    return propre({ X: cote * (rate ? 3.6 + h() : 0.6 + h() * 2.7), Y: 0.2 + h() * 1.9, p: 0.05 + Math.min(n, 10) * 0.025 + h() * 0.3, effet: h() < 0.35 ? (h() - 0.5) * 0.5 : 0, passe: false });
+  function ordiTire(n, niv = 'normal', h = Math.random) {
+    const N = NIVEAUX[niv], cote = h() < 0.5 ? -1 : 1, X = cote * (h() < N.rate ? 3.6 + h() * 0.6 : N.large * (0.35 + 0.65 * Math.sqrt(h())));
+    return propre({ X, Y: 0.2 + h() * 2, p: N.force[0] + (N.force[1] - N.force[0]) * h() + Math.min(n, 10) * 0.005, effet: h() < N.courbe ? (h() < 0.5 ? -1 : 1) * (0.1 + h() * 0.2) : 0, passe: false });
   }
-  const Tirs = { vue, LARG, HAUT, TIRS, COURSE, geste, propre, propreP, duree, kmh, ballon, gardien, resultat, score, ordiPlonge, ordiTire };
+  const Tirs = { NIVEAUX, claque, vue, LARG, HAUT, TIRS, COURSE, geste, propre, propreP, duree, kmh, ballon, gardien, resultat, score, ordiPlonge, ordiTire };
   if (typeof module !== 'undefined') module.exports = Tirs; else racine.Tirs = Tirs;
 })(this);

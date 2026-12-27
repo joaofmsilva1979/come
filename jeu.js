@@ -1,10 +1,12 @@
 'use strict';
-const VERSION = 11;   // même numéro que le cache de sw.js, vérifié par tests.js
+const VERSION = 12;   // même numéro que le cache de sw.js, vérifié par tests.js
 const { TILE, ROWS, SOL, COLS, BMAX, T, NIVEAUX } = G;
 let H = 720; const ENCRE = '#1d1026', IVOIRE = '#fff6e0', JAUNE = '#ffc61a', BLEU = '#0b6fe0';
 const cv = document.getElementById('jeu'), ctx = cv.getContext('2d');
 let W = 1280, ech = 1, offX = 0, offY = 0, SL = 0, SR = 0, ST = 0;
 function taille() {
+  // appli installée sur iPhone, debout : iOS oublie la barre d'état et annonce un écran trop court
+  const innerHeight = navigator.standalone && window.innerHeight > innerWidth ? Math.max(window.innerHeight, screen.height) : window.innerHeight;
   // seule la séance de tirs au but se joue aussi debout
   if (document.body.classList.contains('seance') && innerHeight > innerWidth) { W = 720; H = Math.round(Math.min(1600, Math.max(960, W * innerHeight / innerWidth))); }
   else { H = 720; W = Math.round(Math.min(1600, Math.max(960, H * innerWidth / innerHeight))); }

@@ -29,11 +29,12 @@ const quand = async (b, x, s = 20) => { for (let i = 0; i < s * 10; i++) { if (a
 const A = await ouvrir('come', 9351), B = await ouvrir('charlie', 9352, '390,844'); let C;
 try {
   verifie('chacun voit l’autre dès que les deux ont ouvert le jeu', await quand(A, 'Ligne.la') && await quand(B, 'Ligne.la'));
+  await A.js(`Ligne.ws.send('{"t":"defi"}')`); verifie('une autre version du jeu est refusée avec une explication', await quand(B, `$('tirs').classList.contains('ouvert') && /même version/.test($('tirs').textContent) && !$('defi').classList.contains('ouvert')`)); await B.js(`$('tirs').classList.remove('ouvert')`);
   await A.js(`$('ouvrir-tirs').click()`); await A.image('panneau'); await A.js(`$('tirs-defi').click()`); verifie('le défi s’affiche chez l’autre', await quand(B, `$('defi').classList.contains('ouvert')`)); await B.image('defi');
   await B.js(`$('defi-non').click()`); verifie('« plus tard » revient au défieur', await quand(A, `!Ligne.attend`)); await A.js(`$('tirs-defi').click()`); await quand(B, `$('defi').classList.contains('ouvert')`); await B.js(`$('defi-oui').click()`);
   verifie('la séance s’ouvre des deux côtés', await quand(A, `etat === 'tirs' && D.enLigne`) && await quand(B, `etat === 'tirs' && D.enLigne`));
   for (const m of ['null', '5', '{"t":"ok","premier":"toString"}', '{"t":"tir","n":0,"tir":7}', '{"t":"etat","liste":[{}]}', '{"t":"presence","qui":3}']) await B.js(`Ligne.ws.send('${m}')`);
-  await pause(300); verifie('messages tordus ignorés', await A.js(`etat === 'tirs' && ['come', 'charlie'].includes(D.premier) && !D.liste.length`)); await A.js('Ligne.connecter()'); await quand(A, 'Ligne.la');
+  await pause(300); verifie('messages tordus ignorés', await A.js(`etat === 'tirs' && ['come', 'charlie'].includes(D.premier) && !D.liste.length && D.phase !== 'fin'`) && await B.js(`D.phase !== 'fin'`)); await A.js('Ligne.connecter()'); await quand(A, 'Ligne.la');
   for (const b of [A, B]) await b.js('robot = true');
   const voir = () => Promise.all([A, B].map(b => b.js(`JSON.stringify({ liste: D.liste, premier: D.premier, g: D.gagnant, id: D.id, ...(D.phase === 'fin' ? {} : { phase: D.phase, t: D.t, la: Ligne.la, recu: D.recu, plonge: D.plonge }) })`)));
   for (let k = 0; k < N; k++) {

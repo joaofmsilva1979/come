@@ -2,7 +2,9 @@
 // Séance de tirs au but au doigt : contre l'ordinateur, ou Côme contre Charlie en ligne.
 const SERVEUR = ['localhost', '127.0.0.1'].includes(location.hostname) ? new URLSearchParams(location.search).get('serveur') || '' : 'wss://come-defi.joaofmsilva1979.workers.dev';   // sur le Mac : ?serveur=ws://localhost:8787
 const NOMS = { come: 'Côme', charlie: 'Charlie' }, autre = q => q === 'come' ? 'charlie' : 'come', R = Tirs;
+const REGLE = 2;   // à monter quand tirs.js change le résultat d'un tir
 const DELAI = 15;   // secondes pour tirer
+let niveau = 'normal'; try { const q = localStorage.getItem('come-tirs-niveau'); if (R.NIVEAUX[q]) niveau = q; } catch (e) { /* stockage refusé */ }
 let D = null;   // séance en cours
 
 function ouvrirSeance(premier, enLigne, id = 0) {
@@ -15,9 +17,14 @@ function quitterSeance(dit = true) { if (D && D.enLigne && dit) Ligne.envoyer({ 
 // la vue du moment : derrière le tireur, ou dans le but derrière le gardien
 const V = () => R.vue(W, H, (D.phase === 'bilan' ? D.quiTirait : tireur()) !== Moi() && D.phase !== 'fin', ST);
 
-function frapper(tir) { D.tir = tir; D.phase = 'course'; D.t = -R.COURSE; D.plonge = null; D.trace = null; D.frappe = false; if (D.enLigne && tireur() === Moi()) Ligne.envoyer({ t: 'tir', n: D.liste.length, tir }); else if (!D.enLigne && tireur() === Moi()) D.plonge = R.ordiPlonge(tir); }
+function frapper(tir) { D.tir = tir; D.phase = 'course'; D.t = -R.COURSE; D.plonge = null; D.trace = null; D.frappe = false; if (D.enLigne && tireur() === Moi()) Ligne.envoyer({ t: 'tir', n: D.liste.length, tir }); else if (!D.enLigne) { if (tireur() === Moi()) D.plonge = R.ordiPlonge(tir, niveau); else D.t -= Math.random() * R.NIVEAUX[niveau].feinte; } }   // l'ordi ralentit parfois sa course pour faire plonger trop tôt
+// le geste mérite parfois mieux que « But ! »
+function marquer(r) {
+  const t = D.tir, a = Math.abs(t.X); if (r === 'arret') return R.claque(t, D.plonge) ? 'CLAQUÉE !' : 'CAPTÉ !'; if (r !== 'but') return '';
+  if (a > R.LARG - 0.12 || t.Y > R.HAUT - 0.12) return 'POTEAU RENTRANT !'; if (a > 2.6 && t.Y > 1.65) return 'LUCARNE !'; if (a < 1.1 && t.p < 0.22 && D.plonge && Math.abs(D.plonge.x) > 1.2) return 'PANENKA !'; return '';
+}
 function conclure() {
-  const r = R.resultat(D.tir, D.plonge), moiTire = tireur() === Moi(); const A = R.ballon(D.tir, 1, V()); D.quiTirait = tireur(); D.liste.push(r); D.phase = 'bilan'; D.t = 0; D.dernier = r;
+  const r = R.resultat(D.tir, D.plonge), moiTire = tireur() === Moi(); const A = R.ballon(D.tir, 1, V()); D.quiTirait = tireur(); D.marque = marquer(r); D.liste.push(r); D.phase = 'bilan'; D.t = 0; D.dernier = r;
   if (r === 'but') { reaction('clameur', 0.9); dire(D.liste.length % 2 ? 'but' : 'goal', true, 3.2); SONS.but1(); secousse = 0.25; for (let i = 0; i < 80; i++) { const a = Math.random() * 6.3, v = 100 + Math.random() * 500; D.confettis.push({ x: A.x, y: A.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 200, t: 1.6, c: ['#ff4d4d', JAUNE, '#fff', '#3fa7ff', '#58d06b'][i % 5] }); } }
   else { (r === 'poteau' ? SONS.bloc : r === 'arret' ? SONS.arret : SONS.vide)(); reaction('silence', 1); if (r === 'arret') { if (!moiTire) dire('bienjoue', true); reaction('clameur', 0.4); } }
 }
@@ -28,7 +35,7 @@ function suivant() {
 }
 function revanche() {
   if (!D.enLigne) { ouvrirSeance(autre(D.premier), false); return; }
-  if (D.demande) { const p = autre(D.premier), id = D.id + 1; Ligne.envoyer({ t: 'ok', premier: p, id }); ouvrirSeance(p, true, id); } else { D.revanche = true; Ligne.envoyer({ t: 'defi', revanche: true }); }
+  if (D.demande) { const p = autre(D.premier), id = D.id + 1; Ligne.envoyer({ t: 'ok', premier: p, id, regle: REGLE }); ouvrirSeance(p, true, id); } else { D.revanche = true; Ligne.envoyer({ t: 'defi', revanche: true }); }
 }
 
 // ---------- Doigt ----------
@@ -63,7 +70,7 @@ function avancerSeance(dt) {
   else if (D.phase === 'vise') {
     D.t += dt;
     if (moiTire && D.t > DELAI && !trait) frapper(R.propre({ X: 0, Y: 0, p: 0, passe: true }));
-    if (!moiTire && !D.enLigne && D.t > 1.6) frapper(R.ordiTire(D.liste.length));
+    if (!moiTire && !D.enLigne && D.t > 1.6) frapper(R.ordiTire(D.liste.length, niveau));
   } else if (D.phase === 'course') {
     const fin = R.duree(D.tir), sait = !D.enLigne || !moiTire || D.recu;
     // la réponse du gardien n'est pas encore arrivée : ralenti juste avant la ligne
@@ -81,12 +88,13 @@ function ecranSeance(dt, now) {
   const v = V(), tr = D.phase === 'bilan' ? D.quiTirait : tireur(), ga = autre(tr), moiTire = tr === Moi();
   if (D.phase === 'vs') { ecranVS(v, now); return; }
   ctx.save(); if (secousse > 0) ctx.translate(0, Math.sin(now / 11) * 5);
+  if (!v.garde && D.phase !== 'vise') { const u = D.phase === 'bilan' ? 1 : Math.max(0, Math.min(1, D.t / R.duree(D.tir || { p: 1 }))), z = 1 + 0.1 * u * u * (3 - 2 * u), y = v.ligne - 1.2 * v.px; if (D.phase !== 'fin') { ctx.translate(v.cx, y); ctx.scale(z, z); ctx.translate(-v.cx, -y); } }   // la caméra suit le ballon
   fondSeance(v); const dedans = D.phase === 'bilan' && D.dernier === 'but';
   if (v.garde) { // caméra dans le but, derrière le gardien : le ballon vient vers soi
     dessinerTireur(tr, now, v); const pres = D.phase === 'bilan'; if (!pres) ballonSeance(v); dessinerGardien(ga, now, v); if (pres) ballonSeance(v); cage(v);
   } else { cage(v); if (dedans) ballonSeance(v); dessinerGardien(ga, now, v); poteaux(v); dessinerTireur(tr, now, v); if (!dedans) ballonSeance(v); }
   for (const c of D.confettis) { c.t -= dt; c.x += c.vx * dt; c.y += c.vy * dt; c.vy += 700 * dt; ctx.fillStyle = c.c; ctx.fillRect(c.x - 5, c.y - 5, 10, 10); } D.confettis = D.confettis.filter(c => c.t > 0);
-  if (trait) { ctx.lineCap = ctx.lineJoin = 'round'; for (const [l, c] of [[18, 'rgba(29,16,38,.5)'], [10, moiTire ? JAUNE : '#6fe0ff']]) { ctx.lineWidth = l; ctx.strokeStyle = c; ctx.beginPath(); for (const p of trait.pts) ctx.lineTo(p.x, p.y); ctx.stroke(); } const f = trait.pts[trait.pts.length - 1]; ctx.lineWidth = 5; ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.arc(f.x, f.y, 26, 0, 7); ctx.stroke(); }
+  if (trait) { ctx.lineCap = ctx.lineJoin = 'round'; for (const [l, c] of [[18, 'rgba(29,16,38,.5)'], [10, moiTire ? JAUNE : '#6fe0ff']]) { ctx.lineWidth = l; ctx.strokeStyle = c; ctx.beginPath(); for (const p of trait.pts) ctx.lineTo(p.x, p.y); ctx.stroke(); } const f = trait.pts[trait.pts.length - 1]; ctx.lineWidth = 5; ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.arc(f.x, f.y, 26, 0, 7); ctx.stroke(); const q = moiTire && D.phase === 'vise' && R.geste(trait.pts, v); if (q) texte(q.passe ? 'passe' : R.kmh(q) + ' km/h', f.x, f.y - 48, 30, q.p > 0.7 ? '#ff6a5d' : JAUNE); }
   ctx.restore(); if (D.phase !== 'fin') tableau(v, now); messages(now, moiTire, tr, v);
 }
 function fondSeance(v) {
@@ -116,7 +124,7 @@ function ballonSeance(v) {
   } else if (D.phase === 'bilan') {
     b = R.ballon(D.tir, 1, v); const t = D.t, bas = v.ligne + (v.garde ? 26 : -14), k = e / 92, s = v.garde ? -1 : 1;   // s : le ballon qui s'éloigne rapetisse, celui qui arrive grossit
     if (D.dernier === 'but') { b.y = Math.min(bas - 14, b.y + 500 * k * t * t); b.r *= 1 - 0.1 * s; sol = bas; }
-    else if (D.dernier === 'arret') { const m = mainsEcran(v); b.x = m.x; b.y = m.y; }
+    else if (D.dernier === 'arret') { if (D.marque === 'CLAQUÉE !') { const c = Math.sign(D.tir.X || 1) * v.sens; b.x += c * 330 * k * t; b.y = Math.min(v.ligne + 40, b.y - 200 * k * t + 620 * k * t * t); b.r *= Math.max(0.5, 1 + s * t * 0.3); } else { const m = mainsEcran(v); b.x = m.x; b.y = m.y; } }
     else if (D.dernier === 'poteau') { b.x += (D.tir.Y > R.HAUT - 0.1 ? 60 : -(Math.sign(D.tir.X) || 1) * 190) * v.sens * k * t; b.y = Math.min(v.ligne + 60 * s, b.y - 60 * t + 520 * k * t * t); b.r *= Math.max(0.4, 1 + s * t * 0.4); }
     else if (D.dernier === 'dehors') { b.y -= 60 * t; b.x += D.tir.X * v.sens * 40 * t; b.r *= Math.max(0.3, 1 - s * t * 0.8); if (t > 0.9) return; }
   } else if (D.phase === 'fin') return; else b = R.ballon({ X: 0, Y: 0.12, p: 1, effet: 0 }, 0, v);
@@ -124,23 +132,41 @@ function ballonSeance(v) {
 }
 const tGardien = () => D.phase === 'bilan' ? R.duree(D.tir) + D.t : D.t;
 function mainsEcran(v) { const q = R.gardien(D.plonge, tGardien()), c = Math.min(1, Math.max(0, D.phase === 'bilan' ? (D.t - 0.15) / 0.5 : 0)); return { x: SOLX(v, q.mains.x, v.px), y: v.ligne - (q.mains.y * (1 - c) + Math.min(q.mains.y, 0.45) * c) * v.px, f: q.f, c }; }
+// Corps sans bras, calculé une fois : le gardien reçoit deux bras articulés à la place de ceux du dessin.
+const troncs = new Map(), MAILLOT = { come: '#0b72d9', charlie: '#ee1b24' };
+function tronc(n, nom) {
+  const cle = n + nom; if (troncs.has(cle)) return troncs.get(cle); const [sx, sy, w, h, ax] = POSES[n][nom], c = document.createElement('canvas'), g = c.getContext('2d'); c.width = w; c.height = h; g.drawImage(IMG[n], sx, sy, w, h, 0, 0, w, h);
+  for (const s of [-1, 1]) { const X = d => ax + s * d; g.globalCompositeOperation = 'destination-out'; g.beginPath(); for (const [d, y] of [[14, 129], [27, 146], [24, 178], [25, 234], [32, 236], [32, 250], [90, 250], [90, 129]]) g.lineTo(X(d), y); g.fill(); g.globalCompositeOperation = 'source-over'; g.strokeStyle = ENCRE; g.lineWidth = 5; g.lineCap = g.lineJoin = 'round'; g.beginPath(); for (const [d, y] of [[13, 132], [27, 147], [24, 178], [25, 233]]) g.lineTo(X(d), y); g.stroke(); }
+  troncs.set(cle, c); return c;
+}
+// bras en deux segments de longueur fixe : manche, avant-bras, gant ; le coude se plie, le bras ne s'étire jamais
+function bras(n, sx, sy, X, Y, cote, k, l) {
+  const A = 46 * k * l, B = 48 * k * l, d0 = Math.hypot(X - sx, Y - sy) || 1, d = Math.min(d0, (A + B) * 0.99), a = Math.atan2(Y - sy, X - sx), p = Math.acos(Math.max(-1, Math.min(1, (A * A + d * d - B * B) / (2 * A * d)))) * cote, ex = sx + Math.cos(a + p) * A, ey = sy + Math.sin(a + p) * A, mx = sx + Math.cos(a) * d, my = sy + Math.sin(a) * d;
+  ctx.lineCap = ctx.lineJoin = 'round'; for (const [e, c] of [[25, ENCRE], [16, '#f6b48a']]) { ctx.strokeStyle = c; ctx.lineWidth = e * k; ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(mx, my); ctx.stroke(); } for (const [e, c] of [[31, ENCRE], [21, MAILLOT[n]]]) { ctx.strokeStyle = c; ctx.lineWidth = e * k; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke(); }
+  gant(mx, my, Math.atan2(my - ey, mx - ex) + Math.PI / 2, k * 1.45);
+}
+function gant(x, y, a, z) { ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.scale(z, z); ctx.strokeStyle = ENCRE; ctx.lineWidth = 3.4; ctx.fillStyle = '#ff8a1f'; ctx.beginPath(); ctx.roundRect(-11, -17, 22, 23, 8); ctx.fill(); ctx.stroke(); ctx.lineWidth = 2; ctx.beginPath(); for (const q of [-4, 3]) { ctx.moveTo(q, -15); ctx.lineTo(q, -7); } ctx.stroke(); ctx.lineWidth = 3.4; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.roundRect(-9, 3, 18, 8, 3); ctx.fill(); ctx.stroke(); ctx.restore(); }
+// pieds en (x, y), corps penché de a, gants visés en G et D
+function corpsGardien(n, nom, x, y, a, k, mains, l) {
+  if (!POSES || !IMG[n].naturalWidth) return; const C = tronc(n, nom), [, , w, h, ax] = POSES[n][nom], ca = Math.cos(a), sa = Math.sin(a), P = (dx, dy) => [x + dx * k * ca - dy * k * sa, y + dx * k * sa + dy * k * ca];
+  const tirer = () => { ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.drawImage(C, -ax * k, -h * k, w * k, h * k); ctx.restore(); }, haut = mains.some(m => m[1] < P(0, -190)[1]);
+  const lesBras = () => { for (const [i, s] of [[0, -1], [1, 1]]) bras(n, ...P(s * 24, 158 - h), ...mains[i], s, k, l); };
+  if (nom === 'dos' && !haut) { lesBras(); tirer(); } else { tirer(); lesBras(); }   // de dos, les mains sont devant lui, donc derrière le maillot
+}
 function dessinerGardien(n, now, v) {
   if (D.phase === 'fin') return;
-  const M = v.cx, L = v.ligne, k = v.kg, z = k / 0.52, vole = (D.phase === 'course' || D.phase === 'bilan') && D.plonge ? mainsEcran(v) : null, corps = v.garde ? 'dos' : 'face';
-  ctx.fillStyle = 'rgba(10,40,15,.3)'; ctx.beginPath(); ctx.ellipse(M + (vole ? (vole.x - M) * 0.5 : 0), L + 6, 46 * z, 8 * z, 0, 0, 7); ctx.fill();
-  if (D.phase === 'bilan' && D.t > 1.05) { const x = vole ? M + (vole.x - M) * 0.6 : M; pose(n, D.dernier === 'but' ? 'decu' : 'victoire', x, L + 8 - (D.dernier === 'but' ? 0 : Math.abs(Math.sin(now / 160)) * 16), k); return; }
-  if (!vole || !vole.f) { // il sautille, bras écartés
-    const x = M + Math.sin(now / 330) * 16 * z, b = Math.cos(now / 200) * 6, large = D.phase === 'course' ? 74 : 54, m = L - (D.phase === 'course' ? 100 : 82) * z + b;
-    for (const s of [-1, 1]) bras(n, x + s * 17 * z, L - 58 * z, x + s * (large - 2) * z, m, 0, z); pose(n, corps, x, L + 8, k); for (const s of [-1, 1]) gant(x + s * large * z, m - 3, s * 0.3, z); return; }
-  // plongeon : le corps s'étire du sol vers les gants
-  const px = M + (vole.x - M) * 0.32, py = L + 6 - (vole.y < L - 1.6 * v.px ? 34 : 6) * vole.f * (1 - vole.c), a = Math.atan2(vole.x - px, py - vole.y), l = Math.hypot(vole.x - px, py - vole.y);
-  const ux = Math.cos(a) * 19 * z, uy = Math.sin(a) * 19 * z, q = Math.max(k * 0.88, Math.min(k * 1.2, l / 330)), ex = px + Math.sin(a) * 118 * q, ey = py - Math.cos(a) * 118 * q;
-  for (const s of [-1, 1]) bras(n, ex + s * ux * 1.3, ey + s * uy * 1.3, vole.x + s * ux, vole.y + s * uy, s * 9, z);
-  ctx.save(); ctx.translate(px, py); ctx.rotate(a); pose(n, corps, 0, 0, q); ctx.restore(); gant(vole.x - ux, vole.y - uy, a - 0.2, z); gant(vole.x + ux, vole.y + uy, a + 0.2, z);
+  const M = v.cx, L = v.ligne, k = v.kg, vole = (D.phase === 'course' || D.phase === 'bilan') && D.plonge ? mainsEcran(v) : null, nom = v.garde ? 'dos' : 'face', f = vole ? vole.f : 0;
+  const bx = M + Math.sin(now / 330) * 14 * k * 2, pret = D.phase === 'course', b = Math.cos(now / 200) * 5 * k, repos = [-1, 1].map(s => [bx + s * (pret ? 104 : 84) * k, L - (pret ? 176 : 128) * k + b]);
+  let px = bx, py = L + 7, a = 0, mains = repos;
+  if (f) {
+    const tx = SOLX(v, D.plonge.x, v.px) - M, ty = D.plonge.y * v.px, a1 = Math.atan2(tx * 0.9, ty + 0.3 * v.px), sol = Math.abs(D.plonge.x) > 0.7 ? Math.sign(tx) * 1.42 : 0; a = (a1 + (sol - a1) * vole.c) * f;
+    const l = 262 * k, fx = vole.x - Math.sin(a) * l, fy = Math.min(L + 7, vole.y + Math.cos(a) * l), g = f * f * (3 - 2 * f); px = bx + (fx - bx) * g; py = L + 7 + (fy - L - 7) * g;
+    mains = repos.map(([x, y], i) => { const s = i ? 1 : -1, X = vole.x + s * Math.cos(a) * 34 * k, Y = vole.y + s * Math.sin(a) * 34 * k; return [x + (X - x) * g, y + (Y - y) * g]; });
+  }
+  ctx.fillStyle = 'rgba(10,40,15,.3)'; ctx.beginPath(); ctx.ellipse(px + Math.sin(a) * 120 * k, L + 6, (80 + Math.abs(Math.sin(a)) * 60) * k, 15 * k, 0, 0, 7); ctx.fill();
+  if (D.phase === 'bilan' && D.t > 1.05) { const rate = D.dernier === 'but'; pose(n, rate ? 'decu' : 'victoire', px + Math.sin(a) * 80 * k, L + 8 - (rate ? 0 : Math.abs(Math.sin(now / 160)) * 16), k); return; }
+  corpsGardien(n, nom, px, py, a, k, mains, 1 + 0.32 * f);
 }
-// bras tendu, passé derrière la tête quand il plonge
-function bras(n, x, y, X, Y, creux, z) { const l = Math.hypot(X - x, Y - y) || 1, cx = (x + X) / 2 - (Y - y) / l * creux, cy = (y + Y) / 2 + (X - x) / l * creux; ctx.lineCap = 'round'; for (const [e, c] of [[20, ENCRE], [12, n === 'come' ? '#1f6fd6' : '#e3202a']]) { ctx.lineWidth = e * z; ctx.strokeStyle = c; ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(cx, cy, X, Y); ctx.stroke(); } }
-function gant(x, y, a, z) { ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.scale(z, z); ctx.fillStyle = '#ff8a1f'; ctx.strokeStyle = ENCRE; ctx.lineWidth = 4; ctx.beginPath(); ctx.roundRect(-15, -17, 30, 32, 11); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#fff'; ctx.fillRect(-11, 5, 22, 6); ctx.restore(); }
 function dessinerTireur(n, now, v) {
   if (D.phase === 'fin') return; const g = v.garde, k = v.kt, z = k / 0.82, s = v.sens, y = v.balle + (g ? -4 : 36), repos = g ? 'face' : 'dos'; let nom = repos, x = v.cx - s * v.cote * z;
   if (D.phase === 'course') { nom = D.t < -0.12 ? 'elan' : D.t < 0.4 ? 'frappe' : repos; x -= s * (32 - 60 * Math.min(1, (D.t + R.COURSE) / R.COURSE)) * z; }
@@ -185,7 +211,7 @@ function messages(now, moiTire, tr, v) {
     } else { texte(`Tu gardes le but !`, M, T1, 40, '#8ff0ff'); if (D.liste.length < 4) deux(`Dès que ${NOMS[tr]} tire`, 'glisse là où tu veux plonger'); }
   } else if (D.phase === 'course' && !moiTire && !D.plonge && D.t > -0.3) texte('PLONGE !', M, T1 + 8, 56, '#8ff0ff');
   else if (D.phase === 'bilan') {
-    const t = { but: 'BUT !', arret: 'ARRÊT !', poteau: 'POTEAU !', dehors: 'À CÔTÉ !', passe: 'Petite passe…' }[D.dernier], bon = moiTire === (D.dernier === 'but'), y = debout ? T1 + 60 : 262; texte(t, M, y - Math.min(1, D.t * 5) * 20, (D.dernier === 'passe' ? 40 : 60) + Math.min(1, D.t * 6) * 50, bon ? JAUNE : IVOIRE);
+    const t = { but: 'BUT !', arret: 'ARRÊT !', poteau: 'POTEAU !', dehors: 'À CÔTÉ !', passe: 'Petite passe…' }[D.dernier], grand = D.marque || t, taille = grand.length > 9 ? 62 : 110, bon = moiTire === (D.dernier === 'but'), y = debout ? T1 + 60 : 262; texte(grand, M, y - Math.min(1, D.t * 5) * 20, taille * (0.55 + 0.45 * Math.min(1, D.t * 6)), bon ? JAUNE : IVOIRE);
     if (!D.tir.passe) texte(`${R.kmh(D.tir)} km/h${Math.abs(D.tir.effet) > 0.09 ? ' · avec effet !' : ''}`, M, y + 34, 32);
   } else if (D.phase === 'fin') {
     voile(0.55); const g = D.gagnant, s = R.score(D.liste), b = q => s.buts[q === D.premier ? 0 : 1]; texte(D.abandon ? `${NOMS[autre(Moi())]} est parti` : `${NOMS[g].toUpperCase()} GAGNE !`, M, C + 170, D.abandon ? 60 : debout ? 74 : 92, JAUNE);
@@ -222,6 +248,8 @@ function recevoir(m) {
     const avant = Ligne.la; Ligne.la = Array.isArray(m.qui) && m.qui.includes(lui); if (!Ligne.la) { Ligne.attend = false; $('defi').classList.remove('ouvert'); if (D && D.enLigne) D.demande = false; }
     if (Ligne.la && !avant && D && D.enLigne && D.phase !== 'fin') Ligne.envoyer({ t: 'etat', id: D.id, premier: D.premier, liste: D.liste });
     montrerLigne();
+  } else if ((m.t === 'ok' && (Ligne.attend || D && D.revanche) || m.t === 'defi' && N < 0) && m.regle !== REGLE) {   // les deux calculent le résultat : il faut les mêmes règles
+    Ligne.attend = false; if (m.t === 'defi') Ligne.envoyer({ t: 'non' }); else Ligne.envoyer({ t: 'quitte' }); montrerLigne('Les deux jeux n’ont pas la même version : ferme et rouvre le jeu sur les deux appareils.'); $('tirs').classList.add('ouvert');
   } else if (m.t === 'defi') {
     if (D && D.enLigne) { if (D.revanche) { if (Ligne.moi === 'come') { D.demande = true; revanche(); } } else D.demande = true; return; }
     if (Ligne.attend) { if (Ligne.moi === 'come') accepter(); return; }   // les deux se défient en même temps
@@ -238,14 +266,14 @@ function recevoir(m) {
     if (m.liste.length > N) D.liste = m.liste.slice(0, 99).map(r => ['but', 'arret', 'poteau', 'dehors', 'passe'].includes(r) ? r : 'dehors'); D.recu = false; if (D.phase !== 'fin') suivant();
   }
 }
-function accepter() { const premier = autre(Ligne.moi), id = Date.now(); Ligne.attend = false; Ligne.envoyer({ t: 'ok', premier, id }); if (etat === 'jeu' || etat === 'pause') arreter(); ouvrirSeance(premier, true, id); }   // celui qui défie tire en premier
+function accepter() { const premier = autre(Ligne.moi), id = Date.now(); Ligne.attend = false; Ligne.envoyer({ t: 'ok', premier, id, regle: REGLE }); if (etat === 'jeu' || etat === 'pause') arreter(); ouvrirSeance(premier, true, id); }   // celui qui défie tire en premier
 
 function montrerLigne(note = '') {
   const lui = NOMS[autre(Ligne.moi)], pret = Ligne.code.length >= 8; $('ligne').hidden = !SERVEUR; $('ligne-bientot').hidden = !!SERVEUR;
   for (const n of ['come', 'charlie']) $('moi-' + n).setAttribute('aria-pressed', String(Ligne.moi === n));
   $('tirs-ordi').textContent = `S’entraîner contre ${lui} (l’ordi)`; $('tirs-defi').textContent = Ligne.attend ? 'Annuler le défi' : `Défier ${lui}`; $('tirs-defi').disabled = !Ligne.la;
   $('ligne-etat').textContent = note || (!pret ? '8 lettres ou plus, le même sur les deux appareils.' : Ligne.double ? `${NOMS[Ligne.moi]} est déjà connecté sur un autre appareil. Choisis l’autre joueur, ou touche ton nom pour revenir ici.` : !Ligne.ouvert ? 'Connexion…' : Ligne.attend ? `On attend la réponse de ${lui}…` : Ligne.la ? `🟢 ${lui} est là !` : `${lui} n’a pas encore ouvert le jeu.`);
-  $('tirs-petit').textContent = Ligne.la ? `🟢 ${lui} est là !` : 'au doigt';
+  for (const n in R.NIVEAUX) $('niv-' + n).setAttribute('aria-pressed', String(niveau === n)); $('tirs-petit').textContent = Ligne.la ? `🟢 ${lui} est là !` : 'au doigt';
 }
 {
   const P = 'come-defi'; try { const q = JSON.parse(localStorage.getItem(P)); if (q) { Ligne.moi = q.moi === 'charlie' ? 'charlie' : 'come'; Ligne.code = String(q.code || ''); } } catch (e) { /* stockage refusé */ }
@@ -254,8 +282,9 @@ function montrerLigne(note = '') {
   $('mot').value = Ligne.code;
   clic('ouvrir-tirs', () => { montrerLigne(); $('tirs').classList.add('ouvert'); }); clic('tirs-fermer', () => $('tirs').classList.remove('ouvert'));
   for (const n of ['come', 'charlie']) clic('moi-' + n, () => { if (Ligne.moi === n && !Ligne.double) return; if (Ligne.attend) Ligne.envoyer({ t: 'annule' }); Ligne.attend = Ligne.double = false; Ligne.moi = n; garder(); Ligne.connecter(); });
+  for (const n in R.NIVEAUX) clic('niv-' + n, () => { niveau = n; try { localStorage.setItem('come-tirs-niveau', n); } catch (e) { /* idem */ } montrerLigne(); });
   clic('tirs-ordi', () => { if (Ligne.attend) Ligne.envoyer({ t: 'annule' }); Ligne.attend = false; ouvrirSeance(Ligne.moi, false); });
-  clic('tirs-defi', () => { Ligne.attend = !Ligne.attend; Ligne.envoyer({ t: Ligne.attend ? 'defi' : 'annule' }); montrerLigne(); });
+  clic('tirs-defi', () => { Ligne.attend = !Ligne.attend; Ligne.envoyer({ t: Ligne.attend ? 'defi' : 'annule', regle: REGLE }); montrerLigne(); });
   clic('mot-ok', () => { Ligne.code = plat($('mot').value); $('mot').value = Ligne.code; Ligne.double = false; garder(); Ligne.connecter(); });
   $('mot').addEventListener('keydown', e => { if (e.key === 'Enter') $('mot-ok').click(); });
   clic('defi-oui', () => { $('defi').classList.remove('ouvert'); accepter(); }); clic('defi-non', () => { $('defi').classList.remove('ouvert'); Ligne.envoyer({ t: 'non' }); });
