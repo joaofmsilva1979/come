@@ -1,6 +1,7 @@
 // Défi en ligne : met en relation Côme et Charlie, puis transmet leurs messages. N'enregistre rien.
 // GET /salle/<empreinte du code secret>/<come|charlie>, en WebSocket
 import { DurableObject } from 'cloudflare:workers';
+import { reseau } from './reseau.mjs';
 const ORIGINES = ['https://joaofmsilva1979.github.io', 'http://localhost:8710', 'http://127.0.0.1:8710'];
 
 export default {
@@ -9,8 +10,8 @@ export default {
     if (!m) return new Response('introuvable', { status: 404 });
     if (!ORIGINES.includes(req.headers.get('origin'))) return new Response('origine refusée', { status: 403 });
     if (req.headers.get('upgrade') !== 'websocket') return new Response('WebSocket attendu', { status: 426 });
-    // 20 connexions par minute et par adresse : assez pour jouer, trop peu pour deviner un mot secret
-    const { success } = await env.FREIN.limit({ key: req.headers.get('cf-connecting-ip') || 'inconnue' });
+    // 20 connexions par minute et par réseau : assez pour jouer, trop peu pour deviner un mot secret
+    const { success } = await env.FREIN.limit({ key: reseau(req.headers.get('cf-connecting-ip')) });
     if (!success) return new Response('trop d’essais', { status: 429 });
     return env.SALLE.get(env.SALLE.idFromName(m[1])).fetch(req);
   },

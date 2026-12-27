@@ -16,14 +16,16 @@ async function ouvrir(qui, port) {
   const env = (method, params = {}) => new Promise(f => { attente.set(++id, f); ws.send(JSON.stringify({ id, method, params })); }), js = async x => { const r = await env('Runtime.evaluate', { expression: x, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) erreurs.push(r.exceptionDetails.exception?.description); return r.result?.value; };
   await env('Runtime.enable'); await env('Page.enable'); await env('Network.enable'); await env('Page.navigate', { url: 'http://localhost:8710/?serveur=ws://localhost:8787&installer=ordi' }); await pause(3000);
   await js(`$('installer').classList.remove('ouvert'); $('moi-${qui}').click(); $('mot').value='${MOT}'; $('mot-ok').click();
+    { const normal = avancerSeance; avancerSeance = dt => { for (let i = 0; i < 3 && D; i++) normal(dt); }; }   // temps accéléré trois fois : l'essai tient en une minute
     // un joueur automatique qui passe par de vrais gestes ; le verrou évite deux gestes à la fois
     window.robot = false; let pris = false; const ev = (n, x, y) => document.dispatchEvent(new PointerEvent(n, { pointerId: 9, clientX: offX + x * ech, clientY: offY + y * ech, cancelable: true, bubbles: true }));
     const glisse = async (x, y, ms, b) => { pris = true; const t0 = performance.now(); ev('pointerdown', W / 2, 612); let u = 0; while (u < 1) { await new Promise(f => setTimeout(f, 10)); u = Math.min(1, (performance.now() - t0) / ms); ev('pointermove', W / 2 + (x - W / 2) * u + b * Math.sin(Math.PI * u), 612 + (y - 612) * u); } ev('pointerup', x, y); pris = false; };
-    window.glisse = glisse; setInterval(() => { if (!robot || !D || pris || attendAutre()) return; const h = Math.random; if (D.phase === 'vise' && tireur() === Moi() && D.t > 0.3) glisse(W / 2 + (h() - 0.5) * 620, 210 + h() * 180, 160 + h() * 300, (h() - 0.5) * 160); if (D.phase === 'course' && tireur() !== Moi() && !D.plonge && D.t > 0.1 && h() < 0.2) glisse(W / 2 + (h() - 0.5) * 600, 220 + h() * 160, 60, 0); }, 40);`);
+    window.glisse = glisse; setInterval(() => { if (!robot || !D || pris || attendAutre()) return; const h = Math.random; if (D.phase === 'vise' && tireur() === Moi() && D.t > 0.3) glisse(W / 2 + (h() - 0.5) * 620, 210 + h() * 180, 160 + h() * 300, (h() - 0.5) * 160); if (D.phase === 'course' && tireur() !== Moi() && !D.plonge && D.t > 0.05) { const bon = h() < 0.6 ? 1 : -1; glisse(W / 2 + bon * D.tir.X * R.PX, R.LIGNE - Math.max(0.3, D.tir.Y) * R.PX, 40, 0); } }, 40);`);
   const image = async nom => { if (IMAGES) writeFileSync(join(IMAGES, nom + '.png'), Buffer.from((await env('Page.captureScreenshot')).data, 'base64')); };
   return { qui, js, env, erreurs, image, fin: async () => { ws.close(); p.kill(); await pause(800); rmSync(profil, { recursive: true, force: true }); } };
 }
 const quand = async (b, x, s = 20) => { for (let i = 0; i < s * 10; i++) { if (await b.js(x)) return true; await pause(100); } return false; };
+{ const { reseau: r } = await import('./serveur/reseau.mjs'); verifie('frein : même réseau IPv6 = même compteur', r('2001:db8:1:2::1') === r('2001:0db8:1:2:aaaa:bbbb:cccc:dddd') && r('2001:db8:1:2::1') !== r('2001:db8:1:3::1') && r('2001:db8::1') === '2001:db8:0:0::/64' && r('::1') === '0:0:0:0::/64' && r('::ffff:1.2.3.4') === '1.2.3.4' && r('1.2.3.4') !== r('1.2.3.5')); }
 const A = await ouvrir('come', 9351), B = await ouvrir('charlie', 9352); let C;
 try {
   verifie('chacun voit l’autre dès que les deux ont ouvert le jeu', await quand(A, 'Ligne.la') && await quand(B, 'Ligne.la'));
@@ -33,14 +35,14 @@ try {
   for (const m of ['null', '5', '{"t":"ok","premier":"toString"}', '{"t":"tir","n":0,"tir":7}', '{"t":"etat","liste":[{}]}', '{"t":"presence","qui":3}']) await B.js(`Ligne.ws.send('${m}')`);
   await pause(300); verifie('messages tordus ignorés', await A.js(`etat === 'tirs' && ['come', 'charlie'].includes(D.premier) && !D.liste.length`)); await A.js('Ligne.connecter()'); await quand(A, 'Ligne.la');
   for (const b of [A, B]) await b.js('robot = true');
-  const voir = () => Promise.all([A, B].map(b => b.js(`JSON.stringify({ liste: D.liste, premier: D.premier, g: D.gagnant, id: D.id })`)));
+  const voir = () => Promise.all([A, B].map(b => b.js(`JSON.stringify({ liste: D.liste, premier: D.premier, g: D.gagnant, id: D.id, ...(D.phase === 'fin' ? {} : { phase: D.phase, t: D.t, la: Ligne.la, recu: D.recu, plonge: D.plonge }) })`)));
   for (let k = 0; k < N; k++) {
     if (!k) { await quand(B, `D.phase === 'course' && tireur() !== Moi() && D.plonge && D.t > D.plonge.t + 0.25`, 10); await Promise.all([A.image('tir'), B.image('garde')]); }
     if (k === 1) { // coupure de 4 secondes en pleine séance
       await quand(A, 'D.liste.length >= 2'); await B.env('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }); await B.js('Ligne.fermer(); Ligne.connecter()'); await pause(1500); verifie('coupure : l’autre voit qu’il attend', await A.js('attendAutre()')); await A.image('coupure'); await pause(2500);
       await B.env('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }); verifie('coupure : la séance reprend', await quand(A, 'Ligne.la') && await quand(B, 'Ligne.la')); }
-    const fini = await quand(A, `D.phase === 'fin' && D.t > 1.2`, 150) && await quand(B, `D.phase === 'fin' && D.t > 1.2`, 10), [a, b] = await voir();
-    verifie(`séance ${k + 1} : même résultat des deux côtés`, fini && a === b && !!JSON.parse(a).g, a.replace(/"(but|arret|poteau|dehors|passe)"/g, (_, x) => x[0])); if (!k) await A.image('fin');
+    const fini = await quand(A, `D.phase === 'fin' && D.t > 1.2`, 45) && await quand(B, `D.phase === 'fin' && D.t > 1.2`, 10), [a, b] = await voir();
+    verifie(`séance ${k + 1} : même résultat des deux côtés`, fini && a === b && !!JSON.parse(a).g, (fini ? '' : 'PAS FINIE ' + b + ' ') + a.replace(/"(but|arret|poteau|dehors|passe)"/g, (_, x) => x[0])); if (!k) await A.image('fin');
     if (k < N - 1) { const id = JSON.parse(a).id; if (k % 2) await Promise.all([A.js('revanche()'), B.js('revanche()')]); else { await A.js('revanche()'); await quand(B, 'D.demande'); await B.js('revanche()'); } verifie('revanche', await quand(A, `D.id !== ${id} && D.phase !== 'fin'`) && await quand(B, `D.id !== ${id} && D.phase !== 'fin'`)); }
   }
   C = await ouvrir('charlie', 9353); verifie('un deuxième « Charlie » remplace le premier : jamais trois', await quand(B, 'Ligne.double') && await quand(C, 'Ligne.la') && !(await B.js('Ligne.ouvert')));
