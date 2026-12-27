@@ -30,6 +30,8 @@ try {
   await A.js(`$('ouvrir-tirs').click()`); await A.image('panneau'); await A.js(`$('tirs-defi').click()`); verifie('le défi s’affiche chez l’autre', await quand(B, `$('defi').classList.contains('ouvert')`)); await B.image('defi');
   await B.js(`$('defi-non').click()`); verifie('« plus tard » revient au défieur', await quand(A, `!Ligne.attend`)); await A.js(`$('tirs-defi').click()`); await quand(B, `$('defi').classList.contains('ouvert')`); await B.js(`$('defi-oui').click()`);
   verifie('la séance s’ouvre des deux côtés', await quand(A, `etat === 'tirs' && D.enLigne`) && await quand(B, `etat === 'tirs' && D.enLigne`));
+  for (const m of ['null', '5', '{"t":"ok","premier":"toString"}', '{"t":"tir","n":0,"tir":7}', '{"t":"etat","liste":[{}]}', '{"t":"presence","qui":3}']) await B.js(`Ligne.ws.send('${m}')`);
+  await pause(300); verifie('messages tordus ignorés', await A.js(`etat === 'tirs' && ['come', 'charlie'].includes(D.premier) && !D.liste.length`)); await A.js('Ligne.connecter()'); await quand(A, 'Ligne.la');
   for (const b of [A, B]) await b.js('robot = true');
   const voir = () => Promise.all([A, B].map(b => b.js(`JSON.stringify({ liste: D.liste, premier: D.premier, g: D.gagnant, id: D.id })`)));
   for (let k = 0; k < N; k++) {
@@ -43,6 +45,7 @@ try {
   }
   C = await ouvrir('charlie', 9353); verifie('un deuxième « Charlie » remplace le premier : jamais trois', await quand(B, 'Ligne.double') && await quand(C, 'Ligne.la') && !(await B.js('Ligne.ouvert')));
   await C.js(`$('mot').value='autremot99'; $('mot-ok').click()`); await pause(1500); verifie('avec un autre mot secret, on ne voit personne', !(await C.js('Ligne.la')) && !(await A.js('Ligne.la')));
+  { let refus = 0; await Promise.all(Array.from({ length: 30 }, () => new Promise(f => { const w = new WebSocket('ws://localhost:8787/salle/' + 'a'.repeat(64) + '/come', { headers: { origin: 'http://localhost:8710' } }); w.onopen = () => { w.close(); f(); }; w.onerror = () => { refus++; f(); }; }))); verifie('deviner à la chaîne est freiné', refus > 5, refus + ' refus sur 30'); }
   for (const b of [A, B, C]) verifie('aucune erreur chez ' + b.qui, !b.erreurs.length, b.erreurs.join(' | '));
 } finally { for (const b of [A, B, C]) if (b) await b.fin(); }
 console.log(rates ? rates + ' échec(s)' : 'Tout passe'); process.exit(rates ? 1 : 0);

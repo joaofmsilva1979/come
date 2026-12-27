@@ -166,13 +166,19 @@ function messages(now, moiTire, tr, ga) {
 }
 
 // ---------- En ligne ----------
+// calcul lent exprès : essayer des milliers de mots pour trouver la salle devient trop long
+const empreintes = {};
+async function empreinte(mot) {
+  if (!empreintes[mot]) { const o = new TextEncoder(), k = await crypto.subtle.importKey('raw', o.encode(mot), 'PBKDF2', false, ['deriveBits']); empreintes[mot] = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: o.encode('come-defi'), iterations: 300000 }, k, 256); }
+  return empreintes[mot];
+}
 // Le code secret reste sur l'appareil : seule son empreinte part au serveur, pour ouvrir la bonne salle.
 const Ligne = {
   ws: null, moi: 'come', code: '', la: false, ouvert: false, double: false, attend: false, essai: 0, vie: 0,
   envoyer(m) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); },
   async connecter() {
-    clearTimeout(this.minuterie); this.fermer(); if (!SERVEUR || this.code.length < 6 || document.hidden || this.double) { montrerLigne(); return; }
-    const tour = ++this.vie, h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('come-defi|' + this.code)); if (tour !== this.vie) return;
+    clearTimeout(this.minuterie); this.fermer(); if (!SERVEUR || this.code.length < 8 || document.hidden || this.double) { montrerLigne(); return; }
+    const tour = ++this.vie, h = await empreinte(this.code); if (tour !== this.vie) return;
     const w = this.ws = new WebSocket(`${SERVEUR}/salle/${[...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('')}/${this.moi}`);
     w.onopen = () => { if (w !== this.ws) return; this.ouvert = true; this.essai = 0; this.pong = Date.now(); montrerLigne(); };
     w.onmessage = e => { if (w !== this.ws) return; this.pong = Date.now(); if (e.data === 'pong') return; let m; try { m = JSON.parse(e.data); } catch (x) { return; } recevoir(m); };
@@ -181,6 +187,7 @@ const Ligne = {
   fermer() { const w = this.ws; this.vie++; this.ws = null; this.ouvert = this.la = false; if (w) w.close(); },
 };
 function recevoir(m) {
+  if (!m || typeof m !== 'object') return;
   const lui = autre(Ligne.moi), N = D && D.enLigne ? D.liste.length : -1;
   if (m.t === 'presence') {
     const avant = Ligne.la; Ligne.la = Array.isArray(m.qui) && m.qui.includes(lui); if (!Ligne.la) { Ligne.attend = false; $('defi').classList.remove('ouvert'); if (D && D.enLigne) D.demande = false; }
@@ -190,12 +197,12 @@ function recevoir(m) {
     if (D && D.enLigne) { if (D.revanche) { if (Ligne.moi === 'come') { D.demande = true; revanche(); } } else D.demande = true; return; }
     if (Ligne.attend) { if (Ligne.moi === 'come') accepter(); return; }   // les deux se défient en même temps
     $('defi-texte').textContent = `${NOMS[lui]} te défie aux tirs au but !`; $('defi-niveau').hidden = etat !== 'jeu' && etat !== 'pause'; $('defi').classList.add('ouvert'); melodie([784, 988, 1175, 1568], 0.09);
-  } else if (m.t === 'ok') { if ((Ligne.attend || D && D.revanche) && NOMS[m.premier]) { Ligne.attend = false; ouvrirSeance(m.premier, true, Number(m.id) || 0); } }
+  } else if (m.t === 'ok') { if ((Ligne.attend || D && D.revanche) && ['come', 'charlie'].includes(m.premier)) { Ligne.attend = false; ouvrirSeance(m.premier, true, Number(m.id) || 0); } }
   else if (m.t === 'non') { Ligne.attend = false; montrerLigne(`${NOMS[lui]} ne peut pas jouer maintenant.`); }
   else if (m.t === 'annule') $('defi').classList.remove('ouvert');
   else if (N < 0) return;
   else if (m.t === 'quitte') { if (D.phase === 'fin') { D.abandon = !D.gagnant; D.parti = true; D.demande = D.revanche = false; } else { D.phase = 'fin'; D.t = 0; D.abandon = true; D.gagnant = null; } }
-  else if (m.t === 'tir') { if (m.n === N && tireur() === lui && m.tir) { if (D.phase === 'bilan') suivant(); if (D.phase === 'vise') frapper(R.propre(m.tir)); } }
+  else if (m.t === 'tir') { if (m.n === N && tireur() === lui && m.tir && typeof m.tir === 'object') { if (D.phase === 'bilan') suivant(); if (D.phase === 'vise') frapper(R.propre(m.tir)); } }
   else if (m.t === 'plonge' && m.n === N && D.phase === 'course' && tireur() === Ligne.moi) { D.plonge = R.propreP(m.q); D.recu = true; }
   else if (m.t === 'fin' && m.n === N && D.phase === 'course' && tireur() === Ligne.moi) { D.plonge = R.propreP(m.q); D.recu = true; }
   else if (m.t === 'etat' && m.id === D.id && Array.isArray(m.liste)) {   // retour après coupure : la liste la plus longue fait foi, le tir en cours se rejoue
@@ -205,10 +212,10 @@ function recevoir(m) {
 function accepter() { const premier = autre(Ligne.moi), id = Date.now(); Ligne.attend = false; Ligne.envoyer({ t: 'ok', premier, id }); if (etat === 'jeu' || etat === 'pause') arreter(); ouvrirSeance(premier, true, id); }   // celui qui défie tire en premier
 
 function montrerLigne(note = '') {
-  const lui = NOMS[autre(Ligne.moi)], pret = Ligne.code.length >= 6; $('ligne').hidden = !SERVEUR; $('ligne-bientot').hidden = !!SERVEUR;
+  const lui = NOMS[autre(Ligne.moi)], pret = Ligne.code.length >= 8; $('ligne').hidden = !SERVEUR; $('ligne-bientot').hidden = !!SERVEUR;
   for (const n of ['come', 'charlie']) $('moi-' + n).setAttribute('aria-pressed', String(Ligne.moi === n));
   $('tirs-ordi').textContent = `S’entraîner contre ${lui} (l’ordi)`; $('tirs-defi').textContent = Ligne.attend ? 'Annuler le défi' : `Défier ${lui}`; $('tirs-defi').disabled = !Ligne.la;
-  $('ligne-etat').textContent = note || (!pret ? '6 lettres ou plus, le même sur les deux appareils.' : Ligne.double ? `${NOMS[Ligne.moi]} est déjà connecté sur un autre appareil. Choisis l’autre joueur, ou touche ton nom pour revenir ici.` : !Ligne.ouvert ? 'Connexion…' : Ligne.attend ? `On attend la réponse de ${lui}…` : Ligne.la ? `🟢 ${lui} est là !` : `${lui} n’a pas encore ouvert le jeu.`);
+  $('ligne-etat').textContent = note || (!pret ? '8 lettres ou plus, le même sur les deux appareils.' : Ligne.double ? `${NOMS[Ligne.moi]} est déjà connecté sur un autre appareil. Choisis l’autre joueur, ou touche ton nom pour revenir ici.` : !Ligne.ouvert ? 'Connexion…' : Ligne.attend ? `On attend la réponse de ${lui}…` : Ligne.la ? `🟢 ${lui} est là !` : `${lui} n’a pas encore ouvert le jeu.`);
   $('tirs-petit').textContent = Ligne.la ? `🟢 ${lui} est là !` : 'au doigt';
 }
 {

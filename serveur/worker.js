@@ -9,6 +9,9 @@ export default {
     if (!m) return new Response('introuvable', { status: 404 });
     if (!ORIGINES.includes(req.headers.get('origin'))) return new Response('origine refusée', { status: 403 });
     if (req.headers.get('upgrade') !== 'websocket') return new Response('WebSocket attendu', { status: 426 });
+    // 20 connexions par minute et par adresse : assez pour jouer, trop peu pour deviner un mot secret
+    const { success } = await env.FREIN.limit({ key: req.headers.get('cf-connecting-ip') || 'inconnue' });
+    if (!success) return new Response('trop d’essais', { status: 429 });
     return env.SALLE.get(env.SALLE.idFromName(m[1])).fetch(req);
   },
 };

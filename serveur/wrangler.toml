@@ -12,6 +12,11 @@ enabled = false
 name = "SALLE"
 class_name = "Salle"
 
+[[ratelimits]]
+name = "FREIN"
+namespace_id = "1029"
+simple = { limit = 20, period = 60 }
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Salle"]
