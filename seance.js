@@ -296,7 +296,7 @@ function montrerLigne(note = '') {
   addEventListener('resize', () => { trait = null; });
   clic('sortie-non', () => $('sortie').classList.remove('ouvert')); clic('sortie-oui', () => quitterSeance());
   clic('tourne-tirs', () => $('ouvrir-tirs').click()); clic('tourne-menu', arreter);
-  clic('tourne-aventure', () => { $('tourne-aide').textContent = 'Tourne ton appareil. Rien ne bouge ? Ouvre le centre de contrôle et touche le cadenas de rotation.'; });
+  clic('tourne-aventure', () => { $('tourne-aide').textContent = 'Tourne ton appareil. Rien ne bouge ? Désactive le verrouillage de la rotation.'; });
   for (const q of [$('tourne'), $('sortie')]) for (const n of ['pointerdown', 'pointermove', 'touchstart', 'touchmove']) q.addEventListener(n, e => e.stopPropagation());
   addEventListener('online', () => Ligne.connecter());
   setInterval(() => { if (!Ligne.ouvert) return; if (Date.now() - Ligne.pong > 25000) { Ligne.connecter(); return; } Ligne.ws.send('ping'); }, 10000);
