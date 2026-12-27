@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = 6;   // même numéro que le cache de sw.js, vérifié par tests.js
+const VERSION = 7;   // même numéro que le cache de sw.js, vérifié par tests.js
 const { TILE, ROWS, SOL, COLS, BMAX, T, NIVEAUX } = G;
 const H = 720, ENCRE = '#1d1026', IVOIRE = '#fff6e0', JAUNE = '#ffc61a', BLEU = '#0b6fe0';
 const cv = document.getElementById('jeu'), ctx = cv.getContext('2d');
@@ -48,7 +48,7 @@ function banderole(x, y, t) {
 
 let gel = 0, tasse = 0, enLair = false;
 let S = G.nouvelle(), etat = 'titre', effets = [], bulle = null, secousse = 0, carteT = 0, dialogue = [], bilan = { secrets: 0, buts: 0 };
-function lancer(n, garde) { S = G.nouvelle(n, garde); effets = []; bulle = null; dialogue = []; etat = 'carte'; carteT = voyage() ? 3.2 : 2.6; }
+function lancer(n, garde) { taire(); S = G.nouvelle(n, garde); effets = []; bulle = null; dialogue = []; etat = 'carte'; carteT = voyage() ? 3.2 : 2.6; }
 const voyage = () => S.N.id.endsWith('-1') && S.n > 0;   // nouvelle ville : on prend le bus
 // à Lisbonne, papa et maman se relaient après chaque but ; celui qui vient d'encaisser reste le temps de bouder
 const quiGarde = () => S.N.duo ? ['papa', 'maman'][Math.max(0, S.gardien.buts - (S.fini || S.gardien.battu > 0 ? 1 : 0)) % 2] : S.N.gardien;
@@ -73,7 +73,7 @@ try { const q = JSON.parse(localStorage.getItem(CLE_SUITE)); if (q && NIVEAUX[q.
 function garderSuite(q) { suite = q; try { if (q) localStorage.setItem(CLE_SUITE, JSON.stringify(q)); else localStorage.removeItem(CLE_SUITE); } catch (e) { /* idem */ } }
 // recommencer rend le score et les ballons du début du niveau, pas ceux perdus depuis
 function recommencer() { toutLacher(); lancer(S.n, suite && suite.n === S.n ? suite.garde : {}); }
-function arreter() { toutLacher(); S = G.nouvelle(); effets = []; bulle = null; dialogue = []; etat = 'titre'; }
+function arreter() { toutLacher(); taire(); S = G.nouvelle(); effets = []; bulle = null; dialogue = []; etat = 'titre'; }
 function reprendre() { heros = suite.heros === 'charlie' ? 'charlie' : 'come'; partie = suite.partie; bilan = { ...suite.bilan }; lancer(suite.n, suite.garde); }
 
 // ---------- Répliques ----------
@@ -99,28 +99,63 @@ function note(f0, f1, d, type = 'square', v = 0.08, dans = 0) {
   g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + d);
   o.connect(g).connect(AC.destination); o.start(t); o.stop(t + d);
 }
+// souffle : un fumigène siffle, il ne ronfle pas comme un moteur
+function souffle(d, v) {
+  if (!AC || AC.state !== 'running' || muet) return;
+  const b = AC.createBuffer(1, Math.ceil(AC.sampleRate * d), AC.sampleRate), x = b.getChannelData(0); for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * Math.min(1, i / 2000) * (1 - i / x.length);
+  const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); s.buffer = b; f.type = 'highpass'; f.frequency.value = 1800; g.gain.value = v; s.connect(f).connect(g).connect(AC.destination); s.start();
+}
 let muet = false; try { muet = localStorage.getItem('come-muet') === '1'; } catch (e) { /* stockage refusé */ }
 // ---------- Supporters ----------
-const VOIX = {}, foule = { pret: false, fond: null, chant: null, filtre: null };
-// calculé morceau par morceau dès l'ouverture, pour ne pas figer l'écran titre
-{ const f = F.fabrique(2026), file = ['fond', 'hourra', 'oh', 'chant'], suivant = () => { const n = file.shift(); if (!n) return; const d = f[n](); const b = new AudioBuffer({ length: d.length, sampleRate: F.SR }); b.copyToChannel(d, 0); VOIX[n] = b; setTimeout(suivant, 60); }; setTimeout(suivant, 400); }
-function joueVoix(n, v, boucle = false, pan = 0, depart = 0) {
-  const s = AC.createBufferSource(), g = AC.createGain(), p = AC.createStereoPanner(); s.buffer = VOIX[n]; s.loop = boucle; g.gain.value = v; p.pan.value = pan; s.connect(g).connect(p).connect(foule.filtre); s.start(0, depart); return g;
+// Vrais sons, coupés par sons.py. Un nombre = longueur d'une boucle, en secondes.
+const VOIX = {}, foule = { pret: false }, BOUCLES = { stade: 10.5, bus: 13, tribune: 8.48, tribune2: 5.6 };
+let sonsLus = false, creux = 0;
+{ const lecteur = window.OfflineAudioContext || window.webkitOfflineAudioContext, noms = ['stade', 'clameur', 'tribune', 'tribune2', 'bus', 'goal', 'but', 'chute', 'bienjoue', 'allez', 'allezcome', 'jambes'];
+  Promise.all(noms.map(n => fetch(`assets/sons/${n}.mp3`).then(r => r.arrayBuffer()).then(d => new Promise((ok, ko) => new lecteur(1, 1, 44100).decodeAudioData(d, ok, ko))).then(b => { VOIX[n] = b; }).catch(() => { /* ce son manquera, le jeu continue */ }))).then(() => { sonsLus = true; }); }
+function joueVoix(n, v, pan = 0, vers = foule.filtre, depart = 0) {
+  const s = AC.createBufferSource(), g = AC.createGain(), p = AC.createStereoPanner(), b = BOUCLES[n]; s.buffer = VOIX[n] || null; g.gain.value = v; p.pan.value = pan;
+  if (b) { s.loop = true; s.loopStart = 0.15; s.loopEnd = 0.15 + b; }
+  s.connect(g).connect(p).connect(vers); s.start(0, depart); return { s, g: g.gain, p: p.pan };
 }
 function ambiance() {   // appelée à chaque image
   if (!AC || AC.state !== 'running') return;
   if (!foule.pret) {
-    if (!VOIX.chant) return; foule.pret = true;
-    foule.filtre = AC.createBiquadFilter(); foule.filtre.type = 'lowpass'; foule.filtre.frequency.value = 9000; foule.vol = AC.createGain(); foule.vol.gain.value = 0; foule.filtre.connect(foule.vol).connect(AC.createDynamicsCompressor()).connect(AC.destination);
-    joueVoix('fond', 0.62, true, -0.7); joueVoix('fond', 0.62, true, 0.7, 3.4); foule.chant = joueVoix('chant', 0, true);
+    if (!sonsLus) return; foule.pret = true;
+    const fin = AC.createDynamicsCompressor(); fin.connect(AC.destination);
+    foule.filtre = AC.createBiquadFilter(); foule.filtre.type = 'lowpass'; foule.filtre.frequency.value = 9000; foule.vol = AC.createGain(); foule.vol.gain.value = 0; foule.filtre.connect(foule.vol).connect(fin);
+    foule.voix = AC.createGain(); foule.voix.gain.value = 0; foule.voix.connect(fin); foule.route = AC.createGain(); foule.route.gain.value = 0; foule.route.connect(fin);
+    joueVoix('stade', 0.62, -0.7); joueVoix('stade', 0.62, 0.7, foule.filtre, 5); foule.come = joueVoix('tribune', 0); foule.charlie = joueVoix('tribune2', 0); foule.bus = joueVoix('bus', 0, 0, foule.route);
   }
-  const t = AC.currentTime, calme = etat === 'pause' || panneauOuvert(), but = etat === 'fete' || S.fini, finale = S.N.but && S.c.x > S.N.surface - 900 && !S.zone;
-  foule.vol.gain.setTargetAtTime(muet || document.hidden ? 0 : calme ? 0.12 : etat === 'titre' ? 0.55 : finale || but ? 1 : 0.8, t, 0.25);
+  const t = AC.currentTime, coupe = muet || document.hidden, calme = etat === 'pause' || panneauOuvert(), but = etat === 'fete' || S.fini, finale = S.N.but && S.c.x > S.N.surface - 900 && !S.zone;
+  const enVoix = t < parole.fin ? 0.55 : 1;   // la tribune baisse un peu quand quelqu'un parle
+  foule.vol.gain.setTargetAtTime(coupe ? 0 : calme ? 0.12 : t < creux ? 0.2 : (etat === 'titre' ? 0.55 : finale || but ? 1 : 0.75) * enVoix, t, 0.25);
+  foule.voix.gain.setTargetAtTime(coupe || calme ? 0 : 1, t, 0.05); foule.route.gain.setTargetAtTime(coupe || calme ? 0 : 1, t, 0.1);
   foule.filtre.frequency.setTargetAtTime(S.zone && etat === 'jeu' ? 420 : 9000, t, 0.2);   // depuis les vestiaires, le stade s'entend à travers le mur
-  foule.chant.gain.setTargetAtTime(but || finale || t % 32 < 16 ? 0.7 : 0, t, 0.5);   // deux couplets, puis une pause
+  const chante = but || finale ? 0.6 : t % 34 < 8.5 ? 0.32 : 0;
+  foule.come.g.setTargetAtTime(heros === 'come' ? chante : 0, t, 0.5); foule.charlie.g.setTargetAtTime(heros === 'come' ? 0 : chante, t, 0.5);
+  // un bus gronde quand il passe près du héros, de gauche à droite ; sur la carte du trajet, on est dedans
+  let pres = 0, cote = 0;
+  if (etat === 'jeu') for (const m of S.mobiles) if (m.type === 'bus') { const d = m.x - S.c.x, q = Math.max(0, 1 - Math.abs(d) / 620) ** 2; if (q > pres) { pres = q; cote = d / 620; } }
+  if (etat === 'carte' && voyage()) pres = 0.8;
+  foule.bus.g.setTargetAtTime(pres * 0.75, t, 0.12); foule.bus.p.setTargetAtTime(cote * 0.8, t, 0.12);
 }
-function reaction(n, v) { if (foule.pret && !muet) joueVoix(n, v, false, (Math.random() - 0.5) * 0.6); }
-const FOULE = { but1: ['hourra', 1], but: ['hourra', 0.9], mat: ['hourra', 0.9], ko: ['hourra', 0.32], secret: ['hourra', 0.3], arret: ['oh', 0.8], rate: ['oh', 0.6], reprise: ['oh', 0.5], aie: ['oh', 0.3] };
+function reaction(n, v) { if (n === 'silence') { if (AC) creux = AC.currentTime + v; } else if (foule.pret && !muet) joueVoix(n, v, (Math.random() - 0.5) * 0.6); }
+// une seule voix à la fois ; les commentaires laissent la place aux buts et aux chutes, et ne s'enchaînent pas
+const parole = { son: null, fin: 0, calme: 0 };
+function taire() { if (parole.son && AC) { parole.son.g.setTargetAtTime(0, AC.currentTime, 0.08); parole.son.s.stop(AC.currentTime + 0.5); } parole.son = null; parole.fin = 0; }
+function dire(n, urgent = false, duree = 99) {
+  if (!foule.pret || !VOIX[n]) return; const t = AC.currentTime; if (!urgent && t < parole.calme) return;
+  taire(); const d = Math.min(duree, VOIX[n].duration), q = parole.son = joueVoix(n, 0.95, 0, foule.voix);
+  if (d < VOIX[n].duration) { q.g.setValueAtTime(0.95, t + d - 0.6); q.g.linearRampToValueAtTime(0, t + d); q.s.stop(t + d + 0.05); }
+  parole.fin = t + d; parole.calme = t + d + 5;
+}
+let beaux = 0;
+const DIRE = {
+  but1: v => v % 2 ? dire('goal', true, 3.6) : dire('but', true), but: () => dire('goal', true, 7), chute: () => dire('chute', true), mat: () => dire('bienjoue', true),
+  ko: v => { if (v > 1 || ++beaux % 3 === 0) dire('bienjoue'); }, secret: () => dire('bienjoue'), super: () => dire('jambes'), fou: v => dire(v === 'turbo' ? 'jambes' : 'allez'),
+  drapeau: () => dire(heros === 'come' ? 'allezcome' : 'allez'), seance: () => dire('allez'), court: () => dire('allez', true),
+};
+const FOULE = { but1: ['clameur', 1], but: ['clameur', 0.9], mat: ['clameur', 0.9], ko: ['clameur', 0.28], secret: ['clameur', 0.28], arret: ['silence', 1.2], rate: ['silence', 1.2], reprise: ['silence', 1.5] };
 function reglerSon() { muet = !muet; try { localStorage.setItem('come-muet', muet ? '1' : '0'); } catch (e) { /* idem */ } montrerSon(); }
 function montrerSon() { $('son').textContent = muet ? '🔇 Son coupé' : '🔊 Son'; $('son').setAttribute('aria-pressed', String(!muet)); }
 
@@ -132,7 +167,7 @@ const SONS = {
   vide: () => note(150, 120, 0.12), drapeau: () => melodie([523, 784], 0.1), but: () => melodie([523, 523, 523, 698, 880, 784, 698, 880, 1047], 0.12), toc: () => note(120, 90, 0.07),
   piece: () => note(1180, 1560, 0.09, 'square', 0.045), bonus25: () => melodie([784, 988, 1175], 0.07), or: () => melodie([523, 659, 784, 1047, 784, 1047], 0.07), brassard: () => melodie([440, 554, 740], 0.08), brassardPerdu: () => note(600, 150, 0.35),
   ressort: () => note(180, 900, 0.25), porte: () => melodie([392, 330, 262], 0.08), boum: () => note(110, 40, 0.3, 'triangle', 0.35), carton: () => { note(2100, 2250, 0.12, 'square', 0.04); note(2250, 2050, 0.22, 'square', 0.04, 0.13); }, sonne: () => note(700, 200, 0.4, 'triangle', 0.15),
-  jet: () => note(90, 420, 0.5, 'sawtooth', 0.05), canon: () => note(160, 45, 0.22, 'triangle', 0.35), craque: () => note(200, 90, 0.18, 'sawtooth', 0.06), pan: () => note(420, 90, 0.2, 'sawtooth', 0.1), court: () => melodie([220, 220, 220, 294], 0.12), eclate: () => { note(120, 35, 0.6, 'triangle', 0.45); melodie([523, 784, 1047], 0.09); },
+  jet: () => souffle(0.6, 0.16), canon: () => note(160, 45, 0.22, 'triangle', 0.35), craque: () => note(200, 90, 0.18, 'sawtooth', 0.06), pan: () => note(420, 90, 0.2, 'sawtooth', 0.1), court: () => melodie([220, 220, 220, 294], 0.12), eclate: () => { note(120, 35, 0.6, 'triangle', 0.45); melodie([523, 784, 1047], 0.09); },
   fou: () => melodie([523, 659, 784, 1047, 1319, 1568], 0.06), finfou: () => note(900, 300, 0.3), casse: () => note(130, 40, 0.35, 'triangle', 0.4),
   bloc: () => note(240, 160, 0.12), arret: () => note(260, 120, 0.2, 'triangle', 0.25), but1: () => melodie([523, 659, 784, 1047], 0.09), mat: () => melodie([392, 523, 659, 784, 1047, 1319], 0.1), mamie: () => melodie([660, 784, 660, 880], 0.08),
 };
@@ -142,7 +177,7 @@ function evenements() {
   for (const [n, x, y, v] of S.ev) {
     if (SONS[n]) SONS[n]();
     if (FOULE[n]) reaction(...FOULE[n]);
-    if (n === 'but') { note(233, 233, 0.9, 'sawtooth', 0.07); note(294, 294, 0.9, 'sawtooth', 0.07); }   // corne de supporter
+    if (DIRE[n]) DIRE[n](n === 'ko' || n === 'but1' || n === 'fou' ? v : 0);
     if (n === 'ko') effets.push({ texte: v > 1 ? `COMBO ×${v}` : 'K.O. !', x, y: y - 40, t: 1 });
     if (n === 'mat') { effets.push({ texte: '+' + v, x: x + 40, y, t: 1.4 }); }
     if (n === 'mamie') parler(REPLIQUES[v], 'mamie');
@@ -154,7 +189,7 @@ function evenements() {
     if (TEXTES[n]) effets.push({ texte: TEXTES[n], x, y: y - 40, t: 1 });
     if (['ko', 'secret', 'caisse', 'but', 'but1', 'or', 'mat', 'ballon', 'pan', 'eclate', 'casse', 'fou'].includes(n)) for (let i = 0; i < (n === 'but' || n === 'mat' ? 90 : 12); i++) { const a = Math.random() * 6.3, v = 80 + Math.random() * (n === 'but' ? 600 : 220); effets.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 150, t: n === 'but' ? 2 : 0.6, coul: ['#ff4d4d', JAUNE, '#fff', '#3fa7ff', '#58d06b'][i % 5] }); }
     if (n === 'ko' || n === 'aie' || n === 'but' || n === 'eclate' || n === 'casse' || (n === 'boum' && Math.abs(x - S.c.x) < 700)) secousse = 0.18;
-    if (n === 'fou') { bulle = { texte: FOUS[v], t: 2.6 }; secousse = 0.4; reaction('hourra', 0.7); }
+    if (n === 'fou') { bulle = { texte: FOUS[v], t: 2.6 }; secousse = 0.4; reaction('clameur', 0.7); }
     if (n === 'ko' || n === 'casse' || n === 'fou') gel = 0.07;   // arrêt bref : le coup se sent
     if (n === 'court') { secousse = 0.6; bulle = { texte: 'COURS, le ballon géant arrive !', t: 2.4 }; }
     if (n === 'vide') bulle = { texte: 'Plus de ballon ! Recule en chercher.', t: 2 };

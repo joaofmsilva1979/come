@@ -1,11 +1,10 @@
 // Réseau d'abord : une mise à jour arrive tout de suite ; le cache ne sert que hors connexion.
 // À chaque publication : monter le numéro, sinon l'appli installée ne se recharge pas.
-const CACHE = 'come-v6';
+const CACHE = 'come-v7';
 const FICHIERS = [
   "./",
   "./index.html",
   "./confidentialite.html",
-  "./foule.js",
   "./logique.js",
   "./jeu.js",
   "./manifest.webmanifest",
@@ -15,6 +14,18 @@ const FICHIERS = [
   "./assets/come.webp",
   "./assets/parvis_paris.webp",
   "./assets/poses.json",
+  "./assets/sons/allez.mp3",
+  "./assets/sons/allezcome.mp3",
+  "./assets/sons/bienjoue.mp3",
+  "./assets/sons/bus.mp3",
+  "./assets/sons/but.mp3",
+  "./assets/sons/chute.mp3",
+  "./assets/sons/clameur.mp3",
+  "./assets/sons/goal.mp3",
+  "./assets/sons/jambes.mp3",
+  "./assets/sons/stade.mp3",
+  "./assets/sons/tribune.mp3",
+  "./assets/sons/tribune2.mp3",
   "./assets/stade_barcelone.webp",
   "./assets/stade_lisbonne.webp",
   "./assets/stade_madrid.webp",

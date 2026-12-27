@@ -315,7 +315,7 @@
     const col = Math.floor(c.x / TILE);
     if (c.y > ROWS * TILE + 60) {
       if (S.N.vestiaires && !S.zone && col >= 102 && col <= 105) { S.zone = 1; c.x = 198 * TILE; c.y = 4 * TILE; c.vx = c.vy = 0; c.invuln = 1; secret(S, 'vestiaires', c.x, c.y); S.ev.push(['porte', c.x, c.y]); }
-      else renaitre(S);
+      else { S.ev.push(['chute', c.x, Y]); renaitre(S); }
     }
     if (S.zone && c.x > SORTIE * TILE) { S.zone = 0; c.x = RETOUR * TILE; c.y = 4 * TILE; c.vx = c.vy = 0; c.invuln = 1.2; S.ev.push(['porte', c.x, c.y]); }
     if (lire(S, col, Math.floor((c.y - 60) / TILE)) === T.FAUX) secret(S, 'couloir', c.x, c.y - 100);
