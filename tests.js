@@ -89,4 +89,20 @@ for (const [n, N] of G.NIVEAUX.entries()) {
 { const S = seul(G.nouvelle(0)); S.c.x = 111.5 * TILE; avance(S, 0.5, { d: true }); const bas = S.score, H = seul(G.nouvelle(0)); H.c.x = 111.5 * TILE; H.c.y = 5 * TILE; avance(H, 0.5, { d: true }); verifie('grand drapeau : plus haut, plus de points', S.fini && H.fini && H.score > bas, bas + ' / ' + H.score); }
 { const S = G.nouvelle(1, { tenus: 3, score: 500, pieces: 12 }); verifie('ballons, points et médailles passent au niveau suivant', S.c.tenus === 3 && S.score === 500 && S.pieces === 12); }
 
+// ---------- Tirs au but ----------
+{ const R = require('./tirs.js'), W = 1560, trace = (x, y, ms, bosse = 0, attente = 0) => { const l = []; for (let i = 0; i <= 12; i++) { const u = i / 12; l.push({ x: W / 2 + (x - W / 2) * u + bosse * Math.sin(Math.PI * u), y: 612 + (y - 612) * u, t: ms * u }); } if (attente) l.push({ x, y, t: ms + attente }); return l; };
+  const vite = R.geste(trace(1000, 300, 130), W), lent = R.geste(trace(1000, 300, 500), W), pose = R.geste(trace(1000, 300, 1400), W);
+  verifie('tirs : le doigt rapide tire plus fort', vite.p > lent.p + 0.4 && !lent.passe, vite.p + ' puis ' + lent.p); verifie('tirs : le doigt tout doux fait une passe', pose.passe && R.resultat(pose, null) === 'passe');
+  verifie('tirs : la cible est là où le doigt s’arrête', Math.abs(W / 2 + vite.X * R.PX - 1000) < 1 && Math.abs(R.LIGNE - vite.Y * R.PX - 300) < 1);
+  const b = R.ballon(vite, 1, W); verifie('tirs : le ballon finit sous le doigt', Math.hypot(b.x - 1000, b.y - 300) < 14, Math.round(b.x) + ',' + Math.round(b.y));
+  verifie('tirs : attendre avant de lever le doigt ne ralentit pas', R.geste(trace(1000, 300, 130, 0, 600), W).p === vite.p);
+  const g = R.geste(trace(1000, 300, 200, -90), W), d = R.geste(trace(1000, 300, 200, 90), W); verifie('tirs : la courbe donne de l’effet du bon côté', g.effet < -0.1 && d.effet > 0.1 && vite.effet === 0 && R.ballon(g, 0.5, W).x < R.ballon(vite, 0.5, W).x && R.ballon(d, 0.5, W).x > R.ballon(vite, 0.5, W).x, g.effet + ' et ' + d.effet);
+  verifie('tirs : glisser vers le bas ne tire pas', R.geste(trace(780, 700, 200), W) === null);
+  const t = R.propre({ X: 2.8, Y: 1, p: 0.3, effet: 0 }); verifie('tirs : sans plongeon c’est but, bien plongé c’est arrêté, du mauvais côté c’est but', R.resultat(t, null) === 'but' && R.resultat(t, { x: 2.8, y: 1, t: 0.3 }) === 'arret' && R.resultat(t, { x: -2.8, y: 1, t: 0.3 }) === 'but' && R.resultat(t, { x: 2.8, y: 1, t: R.duree(t) - 0.02 }) === 'but');
+  verifie('tirs : poteau, dehors, au-dessus', R.resultat(R.propre({ X: 3.66, Y: 1, p: 1 }), null) === 'poteau' && R.resultat(R.propre({ X: 4.4, Y: 1, p: 1 }), null) === 'dehors' && R.resultat(R.propre({ X: 0, Y: 3, p: 1 }), null) === 'dehors');
+  verifie('tirs : un message réseau tordu devient un tir normal', JSON.stringify(R.propre({ X: 'a', Y: 1e9, p: -4, effet: null })) === '{"X":0,"Y":5,"p":0,"effet":0,"passe":false}' && R.propreP({ x: 'z' }) === null);
+  const B = 'but', A = 'arret'; verifie('tirs : la séance s’arrête quand c’est joué, puis mort subite', R.score([B, A, B, A, B, A]).gagnant === 0 && R.score([B, A, B, A]).gagnant === null && R.score(Array(10).fill(B)).subite && R.score([...Array(10).fill(B), B]).gagnant === null && R.score([...Array(10).fill(B), A, B]).gagnant === 1);
+  let arr = 0, courbes = 0, moi = 0, N = 4000; for (let i = 0; i < N; i++) { const X = (Math.random() < 0.5 ? -1 : 1) * (1 + Math.random() * 2.3), Y = 0.2 + Math.random() * 1.9, e = X > 0 ? -0.2 : 0.2; for (const ef of [0, e]) { const t = R.propre({ X, Y, p: 0.5, effet: ef }); if (R.resultat(t, R.ordiPlonge(t)) === A) ef ? courbes++ : arr++; } const q = R.ordiTire(4); if (R.resultat(q, { x: q.X, y: q.Y, t: 0.5 }) === A) moi++; }
+  verifie('tirs : l’ordi arrête un tir sur trois environ, l’effet le trompe, et on peut arrêter les siens', arr / N > 0.2 && arr / N < 0.5 && courbes < arr && moi / N > 0.7, `${Math.round(arr / N * 100)} %, ${Math.round(courbes / N * 100)} % avec effet, ${Math.round(moi / N * 100)} % pour un enfant qui réagit en 0,5 s`); }
+
 console.log(rates ? rates + ' échec(s)' : 'Tout passe'); process.exit(rates ? 1 : 0);

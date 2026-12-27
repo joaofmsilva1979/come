@@ -21,7 +21,7 @@ async function visite(nom, port, options) {
     await env('Page.navigate', { url: 'https://joaofmsilva1979.github.io/come/' }); await pause(9000);
     const r = await env('Runtime.evaluate', { awaitPromise: true, returnByValue: true, expression: `(async () => {
       const cles = await caches.keys(); lancer(4); etat = 'jeu'; S.c.x = S.reprise = S.N.fou[1] * 64; await new Promise(f => setTimeout(f, 1200));
-      return { version: VERSION, cles, controle: !!navigator.serviceWorker.controller, sons: Object.keys(VOIX).length, moment: S.fou && S.fou.type, imagesRatees: Object.values(IMG).filter(i => !i.naturalWidth).length, reseau: await fetch('https://github.com/favicon.ico?' + Math.random(), { mode: 'no-cors' }).then(() => 'oui', () => 'coupé') }; })()` });
+      return { version: VERSION, cles, controle: !!navigator.serviceWorker.controller, sons: Object.keys(VOIX).length, moment: S.fou && S.fou.type, seance: (ouvrirSeance('come', false), await new Promise(f => setTimeout(f, 500)), etat + '/' + D.phase), imagesRatees: Object.values(IMG).filter(i => !i.naturalWidth).length, reseau: await fetch('https://github.com/favicon.ico?' + Math.random(), { mode: 'no-cors' }).then(() => 'oui', () => 'coupé') }; })()` });
     console.log(nom, JSON.stringify(r.result?.value || r), 'erreurs', JSON.stringify(erreurs)); ws.close();
   } finally { p.kill(); await pause(1200); }
 }

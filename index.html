@@ -49,6 +49,27 @@ canvas{position:absolute;display:block}
 #installer h1{margin:2px 0 8px;font-size:24px}
 #installer p{margin:8px auto}
 #installer .qr{width:150px;border-radius:12px;background:#fff}
+#menu #ouvrir-tirs{background:#e8352f;font-size:15px;padding:4px 2px;min-height:62px}
+.choix{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.panneau .choix button{margin:0;min-width:130px;background:#12263f;color:#fff;border:3px solid #fff}
+.panneau .choix button[aria-pressed=true]{background:#ffc61a;color:#1d1026}
+#tirs-ordi{background:#e8352f;color:#fff}
+#tirs button:disabled{opacity:.45}
+.duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:16px;max-width:900px;margin:0 auto;align-items:center}
+#tirs h1{margin:0}
+#tirs p{margin:6px auto}
+#ligne{background:#fff;color:#1d1026;border-radius:18px;padding:10px 16px 16px}
+#ligne h2,#ligne h3{font-size:20px;margin:2px 0}
+#ligne label{display:block;font-size:15px}
+#mot{-webkit-user-select:text;user-select:text;touch-action:auto;box-sizing:border-box;width:min(260px,56vw);min-height:50px;border:3px solid #12263f;border-radius:14px;padding:0 12px;font:800 20px system-ui,-apple-system,sans-serif;text-align:center}
+.mot{display:flex;gap:10px;justify-content:center;margin-top:6px}
+.panneau .mot button{margin:0;padding:0 20px;background:#12263f;color:#fff}
+#defi{display:none;position:fixed;z-index:3;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(520px,86vw);box-sizing:border-box;background:#ffc61a;color:#1d1026;border:4px solid #fff;border-radius:22px;padding:12px 16px;text-align:center;font:800 19px/1.3 system-ui,-apple-system,sans-serif}
+#defi.ouvert{display:block}
+#defi span{display:block}
+#defi small{display:block;font-weight:600;font-size:14px}
+#defi button{min-height:50px;margin:10px 6px 0;padding:0 24px;border:0;border-radius:25px;background:#12263f;color:#fff;font:800 18px system-ui,-apple-system,sans-serif;cursor:pointer}
+#defi #defi-oui{background:#e8352f}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -57,7 +78,7 @@ canvas{position:absolute;display:block}
 <canvas id="jeu" role="img" aria-label="Le jeu de Côme"></canvas>
 <div id="tourne">Tourne ton appareil pour jouer</div>
 <nav id="menu" aria-label="Informations">
-<div><button id="ouvrir-installer" type="button">Installer l’appli</button><button id="ouvrir-regles" type="button">Règles du jeu</button></div>
+<div><button id="ouvrir-tirs" type="button">⚽ Tirs au but<small id="tirs-petit">au doigt</small></button><button id="ouvrir-installer" type="button">Installer l’appli</button><button id="ouvrir-regles" type="button">Règles du jeu</button></div>
 <div><a href="confidentialite.html">Confidentialité<small id="version"></small></a></div>
 </nav>
 <div id="regles" class="panneau" role="dialog" aria-modal="true" aria-labelledby="regles-titre">
@@ -74,6 +95,7 @@ canvas{position:absolute;display:block}
 <li data-pose="autres papa_saut"><span><b>Au but :</b> un ballon gardé = un tir. Tire quand le gardien saute !</span></li>
 <li data-pose="heros sommet"><span><b>Étoile multicolore :</b> attrape-la, c’est un moment fou !</span></li>
 <li data-pose="heros victoire"><span><b>Un seul but suffit</b> pour gagner. Ta partie est gardée à chaque niveau.</span></li>
+<li data-pose="heros elan"><span><b>Tirs au but :</b> glisse ton doigt vers le but. Vite, ça tire fort ; en courbe, ça tourne !</span></li>
 <li data-pose="heros debout"><span><b>Pause ❚❚ :</b> reprends, recommence le niveau ou arrête la partie.</span></li>
 </ul>
 <p id="regles-clavier" class="aide">Clavier : flèches pour courir, Espace pour sauter, X pour tirer, P pour la pause, R pour recommencer, M pour le son.</p>
@@ -105,6 +127,20 @@ canvas{position:absolute;display:block}
 <p>Plein écran, sans barre du navigateur, et jouable sans internet.</p>
 <button id="installer-passer" class="discret" type="button">Continuer dans le navigateur</button>
 </div>
+<div id="tirs" class="panneau" role="dialog" aria-modal="true" aria-labelledby="tirs-titre">
+<h1 id="tirs-titre">Tirs au but</h1>
+<div class="duo"><div><p>Qui es-tu ?</p>
+<div class="choix"><button id="moi-come" type="button">Côme</button><button id="moi-charlie" type="button">Charlie</button></div>
+<button id="tirs-ordi" type="button"></button></div>
+<div id="ligne"><h2>En ligne, chez toi et chez lui</h2>
+<label for="mot">Votre mot secret</label>
+<div class="mot"><input id="mot" type="text" maxlength="30" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"><button id="mot-ok" type="button">OK</button></div>
+<p id="ligne-etat" role="status"></p>
+<button id="tirs-defi" type="button"></button></div>
+<p id="ligne-bientot">Bientôt : Côme et Charlie pourront se défier en ligne.</p></div>
+<button id="tirs-fermer" class="discret" type="button">Retour</button>
+</div>
+<div id="defi" role="alertdialog" aria-labelledby="defi-texte"><span id="defi-texte"></span><small id="defi-niveau">Ton niveau recommencera à son début.</small><button id="defi-oui" type="button">J’accepte !</button><button id="defi-non" type="button">Plus tard</button></div>
 <nav id="pause" aria-label="Pause">
 <button id="pause-reprendre" type="button">▶ Reprendre</button>
 <button id="pause-recommencer" type="button">Recommencer le niveau</button>
@@ -113,5 +149,7 @@ canvas{position:absolute;display:block}
 <button id="son" type="button"></button>
 <script src="logique.js"></script>
 <script src="jeu.js"></script>
+<script src="tirs.js"></script>
+<script src="seance.js"></script>
 </body>
 </html>

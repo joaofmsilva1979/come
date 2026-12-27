@@ -1,0 +1,17 @@
+# Aucun secret ici. Essai sur le Mac : npx wrangler dev --port 8787. Mise en ligne : npx wrangler deploy
+name = "come-defi"
+main = "worker.js"
+workers_dev = true
+preview_urls = false
+compatibility_date = "2026-12-01"
+
+[observability]
+enabled = false
+
+[[durable_objects.bindings]]
+name = "SALLE"
+class_name = "Salle"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Salle"]

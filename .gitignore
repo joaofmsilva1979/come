@@ -2,3 +2,4 @@
 __pycache__/
 # contient des chemins et des prénoms privés
 decoupe.py
+.wrangler/

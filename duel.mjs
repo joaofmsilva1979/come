@@ -1,0 +1,48 @@
+// node duel.mjs [séances] : deux navigateurs séparés, Côme et Charlie, jouent des séances par le serveur local et doivent finir d'accord.
+// D'abord : jeu sur le port 8710, et « npx wrangler dev --port 8787 » dans serveur/.
+import { spawn } from 'node:child_process';
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
+const pause = ms => new Promise(f => setTimeout(f, ms)), N = +process.argv[2] || 3, IMAGES = process.argv[3];
+const racine = join(homedir(), 'Library/Caches/ms-playwright'), base = join(racine, readdirSync(racine).filter(d => d.startsWith('chromium_headless_shell-')).sort().at(-1)), sous = join(base, readdirSync(base).find(d => d.startsWith('chrome'))), exe = join(sous, readdirSync(sous).find(f => /^(chrome-)?headless[-_]shell$/.test(f)));
+const MOT = 'essai' + Math.random().toString(36).slice(2, 10); let rates = 0;
+const verifie = (nom, ok, info = '') => { console.log((ok ? 'OK    ' : 'RATÉ  ') + nom + (info ? '  · ' + info : '')); if (!ok) rates++; };
+async function ouvrir(qui, port) {
+  const profil = mkdtempSync(join(tmpdir(), 'duel-')), p = spawn(exe, ['--remote-debugging-port=' + port, '--user-data-dir=' + profil, '--window-size=844,390', 'about:blank'], { stdio: 'ignore' });
+  let cible; for (let i = 0; i < 40 && !cible; i++) { await pause(250); cible = await fetch(`http://127.0.0.1:${port}/json`).then(r => r.json()).then(l => l.find(t => t.type === 'page')).catch(() => null); }
+  const ws = new WebSocket(cible.webSocketDebuggerUrl); await new Promise(ok => { ws.onopen = ok; });
+  let id = 0; const attente = new Map(), erreurs = []; ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id) attente.get(m.id)(m.result); if (m.method === 'Runtime.exceptionThrown') erreurs.push(m.params.exceptionDetails.exception?.description?.slice(0, 200)); };
+  const env = (method, params = {}) => new Promise(f => { attente.set(++id, f); ws.send(JSON.stringify({ id, method, params })); }), js = async x => { const r = await env('Runtime.evaluate', { expression: x, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) erreurs.push(r.exceptionDetails.exception?.description); return r.result?.value; };
+  await env('Runtime.enable'); await env('Page.enable'); await env('Network.enable'); await env('Page.navigate', { url: 'http://localhost:8710/?serveur=ws://localhost:8787&installer=ordi' }); await pause(3000);
+  await js(`$('installer').classList.remove('ouvert'); $('moi-${qui}').click(); $('mot').value='${MOT}'; $('mot-ok').click();
+    // un joueur automatique qui passe par de vrais gestes ; le verrou évite deux gestes à la fois
+    window.robot = false; let pris = false; const ev = (n, x, y) => document.dispatchEvent(new PointerEvent(n, { pointerId: 9, clientX: offX + x * ech, clientY: offY + y * ech, cancelable: true, bubbles: true }));
+    const glisse = async (x, y, ms, b) => { pris = true; const t0 = performance.now(); ev('pointerdown', W / 2, 612); let u = 0; while (u < 1) { await new Promise(f => setTimeout(f, 10)); u = Math.min(1, (performance.now() - t0) / ms); ev('pointermove', W / 2 + (x - W / 2) * u + b * Math.sin(Math.PI * u), 612 + (y - 612) * u); } ev('pointerup', x, y); pris = false; };
+    window.glisse = glisse; setInterval(() => { if (!robot || !D || pris || attendAutre()) return; const h = Math.random; if (D.phase === 'vise' && tireur() === Moi() && D.t > 0.3) glisse(W / 2 + (h() - 0.5) * 620, 210 + h() * 180, 160 + h() * 300, (h() - 0.5) * 160); if (D.phase === 'course' && tireur() !== Moi() && !D.plonge && D.t > 0.1 && h() < 0.2) glisse(W / 2 + (h() - 0.5) * 600, 220 + h() * 160, 60, 0); }, 40);`);
+  const image = async nom => { if (IMAGES) writeFileSync(join(IMAGES, nom + '.png'), Buffer.from((await env('Page.captureScreenshot')).data, 'base64')); };
+  return { qui, js, env, erreurs, image, fin: async () => { ws.close(); p.kill(); await pause(800); rmSync(profil, { recursive: true, force: true }); } };
+}
+const quand = async (b, x, s = 20) => { for (let i = 0; i < s * 10; i++) { if (await b.js(x)) return true; await pause(100); } return false; };
+const A = await ouvrir('come', 9351), B = await ouvrir('charlie', 9352); let C;
+try {
+  verifie('chacun voit l’autre dès que les deux ont ouvert le jeu', await quand(A, 'Ligne.la') && await quand(B, 'Ligne.la'));
+  await A.js(`$('ouvrir-tirs').click()`); await A.image('panneau'); await A.js(`$('tirs-defi').click()`); verifie('le défi s’affiche chez l’autre', await quand(B, `$('defi').classList.contains('ouvert')`)); await B.image('defi');
+  await B.js(`$('defi-non').click()`); verifie('« plus tard » revient au défieur', await quand(A, `!Ligne.attend`)); await A.js(`$('tirs-defi').click()`); await quand(B, `$('defi').classList.contains('ouvert')`); await B.js(`$('defi-oui').click()`);
+  verifie('la séance s’ouvre des deux côtés', await quand(A, `etat === 'tirs' && D.enLigne`) && await quand(B, `etat === 'tirs' && D.enLigne`));
+  for (const b of [A, B]) await b.js('robot = true');
+  const voir = () => Promise.all([A, B].map(b => b.js(`JSON.stringify({ liste: D.liste, premier: D.premier, g: D.gagnant, id: D.id })`)));
+  for (let k = 0; k < N; k++) {
+    if (!k) { await quand(B, `D.phase === 'course' && tireur() !== Moi() && D.plonge && D.t > D.plonge.t + 0.25`, 10); await Promise.all([A.image('tir'), B.image('garde')]); }
+    if (k === 1) { // coupure de 4 secondes en pleine séance
+      await quand(A, 'D.liste.length >= 2'); await B.env('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }); await B.js('Ligne.fermer(); Ligne.connecter()'); await pause(1500); verifie('coupure : l’autre voit qu’il attend', await A.js('attendAutre()')); await A.image('coupure'); await pause(2500);
+      await B.env('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }); verifie('coupure : la séance reprend', await quand(A, 'Ligne.la') && await quand(B, 'Ligne.la')); }
+    const fini = await quand(A, `D.phase === 'fin' && D.t > 1.2`, 150) && await quand(B, `D.phase === 'fin' && D.t > 1.2`, 10), [a, b] = await voir();
+    verifie(`séance ${k + 1} : même résultat des deux côtés`, fini && a === b && !!JSON.parse(a).g, a.replace(/"(but|arret|poteau|dehors|passe)"/g, (_, x) => x[0])); if (!k) await A.image('fin');
+    if (k < N - 1) { const id = JSON.parse(a).id; if (k % 2) await Promise.all([A.js('revanche()'), B.js('revanche()')]); else { await A.js('revanche()'); await quand(B, 'D.demande'); await B.js('revanche()'); } verifie('revanche', await quand(A, `D.id !== ${id} && D.phase !== 'fin'`) && await quand(B, `D.id !== ${id} && D.phase !== 'fin'`)); }
+  }
+  C = await ouvrir('charlie', 9353); verifie('un deuxième « Charlie » remplace le premier : jamais trois', await quand(B, 'Ligne.double') && await quand(C, 'Ligne.la') && !(await B.js('Ligne.ouvert')));
+  await C.js(`$('mot').value='autremot99'; $('mot-ok').click()`); await pause(1500); verifie('avec un autre mot secret, on ne voit personne', !(await C.js('Ligne.la')) && !(await A.js('Ligne.la')));
+  for (const b of [A, B, C]) verifie('aucune erreur chez ' + b.qui, !b.erreurs.length, b.erreurs.join(' | '));
+} finally { for (const b of [A, B, C]) if (b) await b.fin(); }
+console.log(rates ? rates + ' échec(s)' : 'Tout passe'); process.exit(rates ? 1 : 0);

@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = 9;   // même numéro que le cache de sw.js, vérifié par tests.js
+const VERSION = 10;   // même numéro que le cache de sw.js, vérifié par tests.js
 const { TILE, ROWS, SOL, COLS, BMAX, T, NIVEAUX } = G;
 const H = 720, ENCRE = '#1d1026', IVOIRE = '#fff6e0', JAUNE = '#ffc61a', BLEU = '#0b6fe0';
 const cv = document.getElementById('jeu'), ctx = cv.getContext('2d');
@@ -247,7 +247,7 @@ function action(p) { // écrans titre, carte, pause et fin
   return true;
 }
 document.addEventListener('pointerdown', e => {
-  e.preventDefault(); audio(); const p = versJeu(e), u = PAUSE();
+  e.preventDefault(); audio(); const p = versJeu(e), u = PAUSE(); if (etat === 'tirs') { doigtBas(p, e); return; }
   if (action(p)) return;
   if (Math.hypot(p.x - u.x, p.y - u.y) < u.r + 8) { etat = 'pause'; toutLacher(); return; }
   const z = zone(p); doigts.set(e.pointerId, z);
@@ -255,10 +255,11 @@ document.addEventListener('pointerdown', e => {
   if (z === 'saut') sautAppui = true; if (z === 'tir') tirAppui = true;
 });
 document.addEventListener('pointermove', e => {
+  if (etat === 'tirs') { doigtBouge(e); return; }
   const a = doigts.get(e.pointerId); if (a !== 'g' && a !== 'd') return;
   const z = zone(versJeu(e)); if (z === 'g' || z === 'd') doigts.set(e.pointerId, z);
 });
-for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, e => doigts.delete(e.pointerId));
+for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, e => { doigts.delete(e.pointerId); if (etat === 'tirs') doigtHaut(e, n === 'pointercancel'); });
 for (const n of ['touchstart', 'touchmove', 'gesturestart', 'dblclick', 'contextmenu', 'selectstart']) document.addEventListener(n, e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
 addEventListener('touchend', audio);
 function toutLacher() { doigts.clear(); clav.g = clav.d = clav.s = false; sautAppui = tirAppui = false; }
@@ -268,6 +269,7 @@ const TOUCHES = { ArrowLeft: 'g', ArrowRight: 'd', ArrowUp: 's', ' ': 's' };
 addEventListener('keydown', e => {
   if (panneauOuvert()) { if (e.key === 'Escape') { panneauOuvert().classList.remove('ouvert'); puisJouer = false; } return; }
   if (e.key === 'm' || e.key === 'M') { audio(); reglerSon(); return; }
+  if (etat === 'tirs') { if (e.key === 'Escape') quitterSeance(); return; }
   audio(); const k = TOUCHES[e.key], tir = e.key === 'x' || e.key === 'X';
   if (!k && !tir && !'pPrR'.includes(e.key)) return;
   e.preventDefault(); if (e.repeat) return;
@@ -556,7 +558,7 @@ function boucle(now) {
   }
   carteT -= dt; if (etat === 'carte' && carteT <= 0) { etat = 'jeu'; reste = 0; }
   $('menu').classList.toggle('ouvert', etat === 'titre'); $('pause').classList.toggle('ouvert', etat === 'pause'); $('son').classList.toggle('ouvert', etat === 'titre' || etat === 'pause'); ambiance();
-  if (etat === 'titre') ecranTitre(now); else if (etat === 'scores') ecranScores(); else if (etat === 'carte') ecranCarte(); else if (etat === 'fete') ecranFete(now); else dessiner(dt);
+  if (etat === 'titre') ecranTitre(now); else if (etat === 'scores') ecranScores(); else if (etat === 'carte') ecranCarte(); else if (etat === 'fete') ecranFete(now); else if (etat === 'tirs') ecranSeance(dt, now); else dessiner(dt);
   requestAnimationFrame(boucle);
 }
 requestAnimationFrame(boucle);
