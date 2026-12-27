@@ -60,6 +60,10 @@ if (typeof module !== 'undefined') module.exports = Album;
 
 // ---------- Écrans (navigateur seulement ; jeu.js fournit le dessin) ----------
 const CLE_PROGRES = 'come-progres';
+// scores, partie en cours, étoiles et vignettes ; le son et le mot secret restent
+function toutEffacer(plus = []) { for (const k of ['come-scores', 'come-suite', CLE_PROGRES, ...plus]) try { localStorage.removeItem(k); } catch (e) { /* stockage refusé */ } }
+// v16 : tout le monde repart de zéro, une seule fois
+if (typeof localStorage !== 'undefined') try { if (!localStorage.getItem('come-remise')) { localStorage.setItem('come-remise', '16'); toutEffacer(); } } catch (e) { /* idem */ }
 let progres = Album.propre(null); if (typeof localStorage !== 'undefined') try { progres = Album.propre(JSON.parse(localStorage.getItem(CLE_PROGRES))); } catch (e) { /* illisible : on repart de zéro */ }
 function garderProgres() { try { localStorage.setItem(CLE_PROGRES, JSON.stringify(progres)); } catch (e) { /* stockage refusé */ } montrerAlbum(); }
 let zones = [], ecranT = 0, gain = null, pochette = null, zoom = null, fete = null, etoileVue = null;
@@ -140,8 +144,8 @@ function ecranAlbum(now) {
   Album.BALLONS.forEach(([m, nom, c], i) => { const x = X + 34 + i * 92, ok = n >= m; if (progres.ballon === i) { ctx.fillStyle = 'rgba(255,198,26,.9)'; ctx.beginPath(); ctx.arc(x, y + 72, 38, 0, 7); ctx.fill(); } ballon(x, y + 72, 27, now / 1500, ok ? c === 'arc' ? `hsl(${now / 8 % 360} 95% 66%)` : c : '#56627a'); if (ok) zoneTactile(x - 44, y + 28, 88, 90, () => { progres.ballon = i; garderProgres(); SONS.ballon(); }); else texte(m, x, y + 81, 24); });
   texte(proch ? `Encore ${s(proch[0] - n, 'vignette')} : ballon ${proch[1].toLowerCase()}` : 'Album complet, champion !', X, y + 142, 22, IVOIRE, 'left');
   const lb = Math.min(480, (w + 10) * 10 - 470), bx = X + (w + 10) * 10 - 10 - lb; bouton(W - SR - 24 - 230, 24, 230, 58, `Gestes ${progres.gestes.length}/${Object.keys(Album.GESTES).length}`, () => { SONS.toc(); aller('gestes'); }, { s: 24 });
-  if (progres.poch) bouton(bx, y + 14, lb, 70, `Ouvrir une pochette (${progres.poch})`, () => dechirer(() => aller('album')), { coul: ROUGE, s: 26, defaut: true }); else texte('Une pochette offerte chaque jour', bx + lb, y + 58, 26, IVOIRE, 'right');
-  if (n < L.length) { if (d >= Album.ECHANGE) bouton(bx, y + 96, lb, 58, `Échanger ${Album.ECHANGE} doubles : 1 nouvelle`, () => { const r = Album.echanger(progres); if (r) dechirer(() => aller('album'), r); }, { ...OR, s: 22 }); else texte(`Doubles : ${d}/${Album.ECHANGE} pour un échange`, bx + lb, y + 132, 22, IVOIRE, 'right'); }
+  if (progres.poch) bouton(bx, y + 2, lb, 62, `Ouvrir une pochette (${progres.poch})`, () => dechirer(() => aller('album')), { coul: ROUGE, s: 26, defaut: true }); else texte('Une pochette offerte chaque jour', bx + lb, y + 58, 26, IVOIRE, 'right');
+  if (n < L.length) { if (d >= Album.ECHANGE) bouton(bx, y + 72, lb, 50, `Échanger ${Album.ECHANGE} doubles : 1 nouvelle`, () => { const r = Album.echanger(progres); if (r) dechirer(() => aller('album'), r); }, { ...OR, s: 22 }); else texte(`Doubles : ${d}/${Album.ECHANGE} pour un échange`, bx + lb, y + 132, 22, IVOIRE, 'right'); }
   if (zoom) { voile(0.7); carte(zoom, W / 2 - 160, 90, 320, 440, 0); texte(zoom.mot, W / 2, 590, 34, JAUNE); zones = []; zoneTactile(0, 0, W, H, () => { zoom = null; }, true); }
 }
 
@@ -182,6 +186,7 @@ let accueilPret = false, annivVu = false;
 // appelé quand l'accueil est à l'écran, sans panneau ouvert et appareil couché
 function auMenu(couche) {
   if (!accueilPret) { accueilPret = true; reprendreAcquis(); Album.cadeauDuJour(progres, new Date()); garderProgres(); }
-  if (!couche) return; const essai = !annivVu && new URLSearchParams(location.search).has('anniversaire'), an = Album.anniversaire(progres, new Date()); if (essai || an) { annivVu = true; ouvrirAnniversaire(essai ? 0 : an); }
+  if (!couche) { const t = '🎂 Une surprise t’attend : tourne ton appareil !', a = $('tourne-aide'); if (Album.anniversaire(progres, new Date()) && a.textContent !== t) a.textContent = t; return; }
+  const essai = !annivVu && new URLSearchParams(location.search).has('anniversaire'), an = Album.anniversaire(progres, new Date()); if (essai || an) { annivVu = true; ouvrirAnniversaire(essai ? 0 : an); }
 }
 function victoireTirs() { const j = Album.jour(new Date()); if (progres.tirs === j) return false; progres.tirs = j; progres.poch++; garderProgres(); return true; }

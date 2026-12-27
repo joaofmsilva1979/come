@@ -12,15 +12,20 @@
   // portes [colonne, étage, colonne, étage, couleur] · tapis [de, a, vitesse] · courants (air qui monte) [de, a, étage] · vent [de, a, vitesse] · caches [c0, c1, r0, r1]
   // puits [de, a] : trou qui mène à la salle secrète · retour : colonne où l'on en ressort
   const NIVEAUX = [
-    { id: '1-1', nom: 'La route du stade', decor: 'route', nouveau: 'Saute de bus en bus !', fin: 118, mat: 112, secrets: 3, toit: [70, 76], vide: 'route', fou: ['pluie', 48.5],
-      trous: [[31, 43], [84, 97]],
-      bati(met, mur) { met(13, 8, T.PLOT); mur(17, 19, 5, 5, T.BRIQUE); met(18, 5, T.CAISSE); met(56, 5, T.SECRET); mur(58, 60, 6, 6, T.BRIQUE); met(59, 6, T.CAISSE); met(64, 5, T.SECRET); mur(70, 76, 3, 3, T.BRIQUE); [1, 2, 3, 4].forEach((h, i) => mur(104 + i, 104 + i, SOL - h, 8, T.BRIQUE)); },
-      contenu: { '6,59': 'brassard', '5,64': 'balles' }, or: 73,
-      mobiles: [['bus', 31, 43, 120, 300, 3], ['bus', 84, 97, -165, 230, 3]], pieges: [],
-      mechants: [['joueur', 'jim', 23, 21, 26], ['joueur', 'michael', 52, 49, 55], ['joueur', 'jim', 73, 70, 77]],
-      filets: [9, 45, 62, 80, 100], drapeaux: [47, 81, 99], ressorts: [68],
-      medailles: [['l', 5, 3, 7.4], ['l', 32, 11, 6], ['l', 58, 3, 5], ['l', 70, 7, 2], ['a', 85, 12, 6]],
-      mamie: [28, 'eau'] },
+    // premier niveau : une surprise toutes les quelques secondes, le trou de la fin est le seul vrai piège
+    { id: '1-1', nom: 'La route du stade', decor: 'route', nouveau: 'Rattrape les voleurs, de bus en bus !', fin: 118, mat: 112, secrets: 4, toit: [32, 41], vide: 'route', vestiaires: true, puits: [62, 63], retour: 66, fou: ['pluie', 73.5],
+      trous: [[10, 17], [31, 36], [62, 63], [78, 84], [88, 95], [108, 109]],
+      bati(met, mur) {
+        mur(21, 23, 5, 5, T.BRIQUE); met(22, 5, T.CAISSE); mur(32, 35, 3, 3, T.BRIQUE); mur(38, 41, 3, 3, T.BRIQUE); met(50, 5, T.SECRET); mur(55, 57, 5, 5, T.BRIQUE); met(56, 5, T.CAISSE);
+        met(69, 8, T.HAIE); met(100, 5, T.SECRET); [1, 2, 3, 4].forEach((h, i) => mur(104 + i, 104 + i, SOL - h, 8, T.BRIQUE));
+        mur(CAVE, CAVE_FIN, 0, 1, T.BRIQUE); mur(CAVE, CAVE, 2, 8, T.BRIQUE); mur(CAVE_FIN, CAVE_FIN, 2, 8, T.BRIQUE); mur(206, 207, 7, 8, T.BRIQUE); met(211, 5, T.CAISSE);
+      },
+      contenu: { '5,50': 'balles', '5,56': 'brassard', '5,211': 'balles' }, or: 40,
+      mobiles: [['bus', 10, 17, 120, 300, 2], ['bus', 31, 36, 120, 260, 2], ['bus', 78, 84, 150, 260, 2], ['bus', 88, 95, -165, 260, 2]], pieges: [],
+      mechants: [['joueur', 'jim', 25, 22, 27], ['joueur', 'michael', 48, 46, 51], ['joueur', 'simon', 57, 54, 59], ['joueur', 'jim', 74, 71, 76], ['joueur', 'michael', 100, 98, 102]],
+      filets: [7, 19, 44, 53, 67, 86, 97, 111], drapeaux: [19.4, 43, 65, 86.6, 98], ressorts: [29],
+      medailles: [['l', 4, 3, 7.4], ['a', 10, 8, 6], ['l', 32, 4, 2], ['l', 32, 6, 6], ['v', 62.5, 4, 6.4], ['a', 78, 7, 6], ['a', 88, 8, 6], ['a', 107, 4, 3.6], ['l', 199, 6, 7.4], ['l', 199, 6, 5.9], ['l', 208, 8, 7.4]],
+      mamie: [46, 'eau'] },
     { id: '1-2', nom: 'Le parvis', decor: 'parvis', nouveau: 'Monte dans les nacelles, cours sur les toits !', fou: ['lune', 91.5], fin: 134, but: 128, gardien: 'maman', secrets: 3,
       trous: [[24, 45], [71, 84], [101, 109]],
       bati(met, mur) { mur(29, 32, 4, 4, T.BRIQUE); mur(39, 41, 4, 4, T.BRIQUE); met(52, 5, T.SECRET); mur(66, 70, 3, 8, T.BRIQUE); mur(73, 75, 4, 4, T.BRIQUE); mur(78, 81, 5, 5, T.BRIQUE); met(90, 5, T.SECRET); met(97, 5, T.CAISSE); met(113, 5, T.SECRET); mur(132, 133, 0, 8, T.BRIQUE); },
@@ -138,7 +143,7 @@
     return m.map(([c, r]) => ({ x: c * TILE + 32, y: r * TILE + 32, pris: false }));
   }
   function creerMobile([type, a, b, ...q]) {
-    if (type === 'bus') { const [v, w, n] = q, span = (b - a + 1) * TILE + w + 40; return Array.from({ length: n }, (_, i) => ({ type, x0: a * TILE - w / 2 - 20, x: -999, y: Y + 8, w, v, span, ph: i * span / n, i })); }
+    if (type === 'bus') { const [v, w, n] = q, span = (b - a + 1) * TILE + w + 40; return Array.from({ length: n }, (_, i) => ({ type, x0: a * TILE - w / 2 - 20, x: -999, y: Y, w, v, span, ph: i * span / n, i })); }
     if (type === 'tombe') return [{ type, x: a * TILE + 32, y0: b * TILE, y: b * TILE, w: q[0], tt: 0, vy: 0 }];
     const [w, ax, ay, per, ph] = q; return [{ type, x0: a * TILE + 32, y0: b * TILE, x: a * TILE + 32, y: b * TILE, w, ax: ax * TILE, ay: ay * TILE, per, ph }];
   }
@@ -411,7 +416,7 @@
     if (!S.N.but || c.x < S.N.surface - 700 || S.zone) return;
     if (!S.fini && g.y >= Y && g.battu <= 0) { g.att -= dt; if (g.att <= 0) { g.vy = -880; g.y = Y - 1; g.att = [1.5, 1.15, 0.85][g.buts] / (S.diff ? S.dur : 0.85); g.sauts++;
         // en montant de ville en ville, le gardien ruse : maman feinte d'un petit saut, papa enchaîne deux sauts
-        if (S.diff && S.n > 1 && g.sauts % 3 === 0) { if (S.N.gardien === 'maman') { g.vy = -330; g.att = 0.5; } else g.att *= 0.6; } S.ev.push(['gsaut', g.x, g.y]); } }
+        if (S.diff && S.n > 1 && g.sauts % 3 === 0) { if ((S.N.duo ? g.buts % 2 === 1 : S.N.gardien === 'maman')) { g.vy = -330; g.att = 0.5; } else g.att *= 0.6; } S.ev.push(['gsaut', g.x, g.y]); } }
     if (g.y < Y) { g.vy += PHYS.gravite * dt; g.y = Math.min(Y, g.y + g.vy * dt); }
   }
 

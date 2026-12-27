@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = 15;   // même numéro que le cache de sw.js, vérifié par tests.js
+const VERSION = 16;   // même numéro que le cache de sw.js, vérifié par tests.js
 const { TILE, ROWS, SOL, COLS, BMAX, T, NIVEAUX } = G;
 let H = 720; const ENCRE = '#1d1026', IVOIRE = '#fff6e0', JAUNE = '#ffc61a', BLEU = '#0b6fe0';
 const cv = document.getElementById('jeu'), ctx = cv.getContext('2d');
@@ -120,7 +120,7 @@ function garderSuite(q) { suite = q; try { if (q) localStorage.setItem(CLE_SUITE
 // recommencer rend le score et les ballons du début du niveau, pas ceux perdus depuis
 function recommencer() { toutLacher(); lancer(S.n, { ...(suite && suite.n === S.n ? suite.garde : {}), diff: S.diff, dur: S.dur }); }
 function arreter() { toutLacher(); taire(); S = G.nouvelle(); effets = []; bulle = null; dialogue = []; etat = 'titre'; }
-function reprendre() { heros = suite.heros === 'charlie' ? 'charlie' : 'come'; partie = suite.partie; bilan = { ...suite.bilan }; lancer(suite.n, suite.garde); }
+function reprendre() { heros = suite.heros === 'charlie' ? 'charlie' : 'come'; partie = suite.partie; bilan = { ...suite.bilan }; lancer(suite.n, { ...suite.garde, diff: progres.diff }); }
 
 // ---------- Répliques ----------
 const REPLIQUES = {
@@ -284,7 +284,9 @@ function action(p) { // écrans titre, carte, pause et fin
   else if (etat === 'fete') { if (carteT < -2) etat = 'scores'; }
   else if (S.fini && S.finT > 1.5) {
     bilan.secrets += S.secrets.size; bilan.buts += S.gardien.buts;
-    gagnerNiveau(() => { if (S.N.dernier) { garderSuite(null); dialogue = []; bulle = null; raconter('fin', () => { etat = 'fete'; carteT = 0; }); } else { const garde = { score: S.score, pieces: S.pieces, tenus: S.c.tenus, diff: S.diff, dur: S.dur + (S.morts ? 0 : 0.02) }; garderSuite({ n: S.n + 1, id: NIVEAUX[S.n + 1].id, garde, heros, partie, bilan: { ...bilan } }); lancer(S.n + 1, garde); } });
+    // gardé avant l'écran des étoiles : fermer le jeu à ce moment-là ne perd rien
+    const n = S.n + 1, garde = { score: S.score, pieces: S.pieces, tenus: S.c.tenus, diff: S.diff, dur: S.dur + (S.morts ? 0 : 0.02) }; if (!S.N.dernier) garderSuite({ n, id: NIVEAUX[n].id, garde, heros, partie, bilan: { ...bilan } });
+    gagnerNiveau(() => { if (n === NIVEAUX.length) { garderSuite(null); dialogue = []; bulle = null; raconter('fin', () => { etat = 'fete'; carteT = 0; }); } else lancer(n, garde); });
   } else return false;
   return true;
 }
@@ -540,6 +542,12 @@ function interfaceJeu() {
   }
 }
 function rond(b, actif, r = b.r, coul = '#12263f') { ctx.globalAlpha = actif ? 0.95 : 0.62; ctx.fillStyle = coul; ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(b.x, b.y, r * (actif ? 0.93 : 1), 0, 7); ctx.fill(); ctx.stroke(); ctx.globalAlpha = 1; }
+// au départ du 1-1, les deux voleurs filent avec le Ballon d'Or ; décor seulement, ils ne touchent personne
+function voleurs() {
+  if (S.n || S.zone || S.t > 6) return; const u = Math.max(0, S.t - 0.7), [a, b] = S.N.trous[0], g = a * TILE - 40, l = (b - a + 1) * TILE + 80;
+  [['wick', 420, 0], ['chino', 540, 0.4]].forEach(([qui, d, o]) => { const x = 192 + d + 440 * u, v = (x - g) / l, y = SOL * TILE - (v > 0 && v < 1 ? Math.sin(Math.PI * v) * 170 : 0); if (x > S.camX + W + 200) return;
+    pose('autres', `${qui}_course${1 + Math.floor((S.t + o) * 9) % 2}`, x, y, 0.5); if (o) { ballon(x, y - 158, 22, S.t * 6, '#ffc61a'); if (S.t < 3) texte('Attrape-nous !', x - 40, y - 200, 30, JAUNE); } });
+}
 function voile(a = 0.55) { ctx.fillStyle = `rgba(18,20,50,${a})`; ctx.fillRect(0, 0, W, H); }
 
 function dessiner(dt) {
@@ -548,7 +556,7 @@ function dessiner(dt) {
   S.camX = S.zone ? Math.max(G.CAVE * TILE, Math.min((G.CAVE_FIN + 1) * TILE - W, S.camX)) : Math.max(0, Math.min(S.N.fin * TILE - W, S.camX));
   fond(); ctx.save(); secousse -= dt;
   ctx.translate(-Math.round(S.camX), secousse > 0 ? Math.sin(S.t * 90) * 5 : 0);
-  decor(); objets(); surprises(); S.pieges.forEach(piege); famille(); S.mechants.forEach(mechant); for (const o of S.obus) ballon(o.x, o.y, o.r, o.x / o.r, '#ff7a4d'); if (S.boule) ballon(S.boule.x, S.boule.y, S.boule.r, S.boule.rot); come(); S.lanceurs.forEach(lanceur);
+  decor(); objets(); surprises(); voleurs(); S.pieges.forEach(piege); famille(); S.mechants.forEach(mechant); for (const o of S.obus) ballon(o.x, o.y, o.r, o.x / o.r, '#ff7a4d'); if (S.boule) ballon(S.boule.x, S.boule.y, S.boule.r, S.boule.rot); come(); S.lanceurs.forEach(lanceur);
   for (const b of S.balles) if (b.vie > 2.5 || Math.floor(b.vie * 8) % 2) { if (b.tir) { ctx.strokeStyle = b.sup ? 'rgba(255,198,26,.9)' : 'rgba(255,255,255,.7)'; ctx.lineWidth = b.sup ? 22 : 12; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - b.vx * 0.09, b.y - b.vy * 0.09); ctx.stroke(); } ballon(b.x, b.y, b.r, b.rot); }
   for (const e of effets) { e.t -= dt; if (e.texte) { e.y -= 60 * dt; texte(e.texte, e.x, e.y, e.s || 32, e.c || JAUNE); } else { e.x += e.vx * dt; e.y += e.vy * dt; e.vy += 700 * dt; ctx.fillStyle = e.coul; ctx.fillRect(e.x - 5, e.y - 5, 10, 10); } }
   effets = effets.filter(e => e.t > 0);
@@ -604,7 +612,7 @@ function boucle(now) {
     evenements(); if (S.fini && S.finT > 0.5) noterScore();
   }
   ecranT += dt; if (etat === 'titre' && POSES && !panneauOuvert()) auMenu(!debout.matches);
-  carteT -= dt; if (etat === 'carte' && carteT <= 0) { etat = 'jeu'; reste = 0; }
+  if (etat !== 'carte' || !debout.matches) carteT -= dt; if (etat === 'carte' && carteT <= 0) { etat = 'jeu'; reste = 0; }
   $('menu').classList.toggle('ouvert', etat === 'titre'); if (document.body.classList.toggle('accueil', etat === 'titre') !== enAccueil) { enAccueil = etat === 'titre'; $('tourne-aide').textContent = enAccueil ? '' : 'Tourne ton appareil pour continuer'; } $('pause').classList.toggle('ouvert', etat === 'pause'); $('son').classList.toggle('ouvert', etat === 'titre' || etat === 'pause'); ambiance();
   if (etat === 'titre') ecranTitre(now); else if (etat === 'scores') ecranScores(); else if (etat === 'carte') ecranCarte(); else if (etat === 'fete') ecranFete(now); else if (etat === 'recit') ecranRecit(dt, now); else if (etat === 'niveaux') ecranNiveaux(now); else if (etat === 'gain') ecranGain(now); else if (etat === 'pochette') ecranPochette(now); else if (etat === 'album') ecranAlbum(now); else if (etat === 'gestes') ecranGestes(); else if (etat === 'anniv') ecranAnniversaire(dt, now); else if (etat === 'tirs') ecranSeance(dt, now); else dessiner(dt);
   requestAnimationFrame(boucle);
@@ -642,6 +650,7 @@ function ouvrirRegles(jouer) {
   addEventListener('appinstalled', () => { $('installer').classList.remove('ouvert'); $('ouvrir-installer').hidden = true; });
   $('ouvrir-installer').addEventListener('click', () => { $('ouvrir-installer').blur(); $('installer').classList.add('ouvert'); });
   $('ouvrir-album').addEventListener('click', () => { $('ouvrir-album').blur(); audio(); aller('album'); });
+  { const b = $('effacer'), dit = b.textContent; let sur = 0; b.addEventListener('click', () => { if (!sur) { b.textContent = 'Sûr ? Touche encore pour tout perdre'; sur = setTimeout(() => { sur = 0; b.textContent = dit; }, 5000); return; } clearTimeout(sur); toutEffacer(['come-regles']); location.reload(); }); }
   $('ouvrir-regles').addEventListener('click', () => { $('ouvrir-regles').blur(); ouvrirRegles(false); });
   $('installer-passer').addEventListener('click', () => { $('installer-passer').blur(); $('installer').classList.remove('ouvert'); audio(); });
   $('regles-ok').addEventListener('click', () => {

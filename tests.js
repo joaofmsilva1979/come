@@ -128,10 +128,11 @@ for (const [n, N] of G.NIVEAUX.entries()) {
   { const [S, m] = neuf(); S.c.y -= 180; S.c.sol = false; S.c.coyote = -1; S.c.x = m.x - 40; G.pas(S, DT, { sautAppui: true }); verifie('le sombrero passe au-dessus et étourdit', m.sonne > 0 && S.c.vy < -500); }
   { const S = G.nouvelle(2); S.c.x = S.N.finale + 30; S.c.tenus = 3; G.pas(S, DT, { combo: { nom: 'tonnerre', d: 1 } }); verifie('pas de tonnerre devant le gardien', S.tirs === 0); } }
 
+{ const S = seul(G.nouvelle(0)); S.c.x = 63 * TILE; S.c.y = SOL * TILE + 80; avance(S, 1); verifie('1-1 : le petit trou mène à la salle secrète', S.zone === 1 && S.morts === 0); S.c.x = (G.SORTIE + 0.5) * TILE; avance(S, 1.5); verifie('1-1 : on en ressort après le trou', S.zone === 0 && S.morts === 0 && S.c.sol && Math.floor(S.c.x / TILE) === 66); }
 // ---------- Étoiles et album ----------
 { const A = require('./album.js'), L = G.NIVEAUX, p = A.propre(null), r = A.finNiveau(p, L, 0, { secrets: ['a', 'b'], morts: 0, diff: 1, medailles: 40 });
   verifie('finir un niveau : étoiles, pochettes, niveau suivant ouvert', r.gain === 2 && p.poch === 2 && p.ouvert === 1 && p.med === 40);
-  const r2 = A.finNiveau(p, L, 0, { secrets: ['b', 'c'], morts: 2, diff: 2, medailles: 70 }); verifie('les secrets s’additionnent, une étoile gagnée le reste', r2.apres.every(Boolean) && r2.gain === 3 && p.med === 10, JSON.stringify(r2));
+  const r2 = A.finNiveau(p, L, 0, { secrets: ['b', 'c', 'd'], morts: 2, diff: 2, medailles: 70 }); verifie('les secrets s’additionnent, une étoile gagnée le reste', r2.apres.every(Boolean) && r2.gain === 3 && p.med === 10, JSON.stringify(r2));
   verifie('une sauvegarde abîmée ne casse rien', [null, 5, 'x', { niv: 3, vig: { come: 'a', pirate: 4 }, poch: -2, diff: 9, ballon: 1e9 }].every(q => { const z = A.propre(q); return z.poch === 0 && z.diff === 1 && !A.possedees(z) && A.BALLONS[z.ballon]; }));
   const e = A.propre({ vig: { come: 6 } }); A.echanger(e); verifie('cinq doubles contre une nouvelle', e.vig.come === 1 && A.possedees(e) === 2 && A.echanger(e) === null);
   const d = (a, m, j) => new Date(a, m - 1, j, 12), q = A.propre(null); verifie('pochette du jour : une par jour', A.cadeauDuJour(q, d(2026, 12, 28)) && !A.cadeauDuJour(q, d(2026, 12, 28)) && A.cadeauDuJour(q, d(2026, 12, 29)));
