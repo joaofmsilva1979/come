@@ -62,8 +62,8 @@ if (typeof module !== 'undefined') module.exports = Album;
 const CLE_PROGRES = 'come-progres';
 // scores, partie en cours, étoiles et vignettes ; le son et le mot secret restent
 function toutEffacer(plus = []) { for (const k of ['come-scores', 'come-suite', CLE_PROGRES, ...plus]) try { localStorage.removeItem(k); } catch (e) { /* stockage refusé */ } }
-// v16 : tout le monde repart de zéro, une seule fois
-if (typeof localStorage !== 'undefined') try { if (!localStorage.getItem('come-remise')) { localStorage.setItem('come-remise', '16'); toutEffacer(); } } catch (e) { /* idem */ }
+// v16, puis v18 : tout le monde repart de zéro, une seule fois par numéro
+if (typeof localStorage !== 'undefined') try { if (localStorage.getItem('come-remise') !== '18') { localStorage.setItem('come-remise', '18'); toutEffacer(); } } catch (e) { /* idem */ }
 let progres = Album.propre(null); if (typeof localStorage !== 'undefined') try { progres = Album.propre(JSON.parse(localStorage.getItem(CLE_PROGRES))); } catch (e) { /* illisible : on repart de zéro */ }
 function garderProgres() { try { localStorage.setItem(CLE_PROGRES, JSON.stringify(progres)); } catch (e) { /* stockage refusé */ } montrerAlbum(); }
 let zones = [], ecranT = 0, gain = null, pochette = null, zoom = null, fete = null, etoileVue = null;
