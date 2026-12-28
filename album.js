@@ -60,9 +60,14 @@ if (typeof module !== 'undefined') module.exports = Album;
 
 // ---------- Écrans (navigateur seulement ; jeu.js fournit le dessin) ----------
 const CLE_PROGRES = 'come-progres';
-const JOUEURS = { come: 'Côme', charlie: 'Charlie', invite: 'Invité' }, lireCle = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, ecrireCle = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* stockage refusé */ } };
+const JOUEURS = { come: 'Côme', charlie: 'Charlie', invite: 'Invité' }, PERSOS = {}, CLE_JOUEURS = 'come-joueurs', JOUEURS_MAX = 8, lireCle = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, ecrireCle = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* stockage refusé */ } };
 // v16, v18, puis v20 : tout le monde repart de zéro, une seule fois par numéro
 if (typeof localStorage !== 'undefined' && lireCle('come-remise') !== '20') { ecrireCle('come-remise', '20'); for (const k of ['come-scores', 'come-joueur', 'come-range', ...['', ':come', ':charlie', ':invite'].flatMap(j => ['come-suite' + j, CLE_PROGRES + j])]) ecrireCle(k, null); }
+// joueurs ajoutés sur l'appareil : un nom et un personnage
+const netNom = s => String(s ?? '').normalize('NFC').replace(/[^\p{L}\p{N} .'’-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 18).trim(), memeNom = (a, b) => [a, b].map(s => s.normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase()).reduce((x, y) => x === y);
+const persoDe = j => PERSOS[j] || (j === 'charlie' ? 'charlie' : 'come');
+function garderJoueurs() { ecrireCle(CLE_JOUEURS, JSON.stringify(Object.keys(PERSOS).map(id => ({ id, nom: JOUEURS[id], perso: PERSOS[id] })))); }
+if (typeof localStorage !== 'undefined') try { for (const q of JSON.parse(lireCle(CLE_JOUEURS)) || []) if (/^j[a-z0-9]+$/.test(q.id) && netNom(q.nom)) { JOUEURS[q.id] = netNom(q.nom); PERSOS[q.id] = q.perso === 'charlie' ? 'charlie' : 'come'; } } catch (e) { /* illisible */ }
 // chacun a son album et sa partie en cours ; null = on ne sait pas encore qui joue
 let joueur = typeof localStorage !== 'undefined' && JOUEURS[lireCle('come-joueur')] ? lireCle('come-joueur') : null;
 const cleDe = (k, j = joueur) => k + ':' + j;

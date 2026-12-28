@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = 20;   // même numéro que le cache de sw.js, vérifié par tests.js
+const VERSION = 21;   // même numéro que le cache de sw.js, vérifié par tests.js
 const { TILE, ROWS, SOL, COLS, BMAX, T, NIVEAUX } = G;
 let H = 720; const ENCRE = '#1d1026', IVOIRE = '#fff6e0', JAUNE = '#ffc61a', BLEU = '#0b6fe0';
 const cv = document.getElementById('jeu'), ctx = cv.getContext('2d');
@@ -41,7 +41,7 @@ function peindre(nom) {
   }
   c.complete = true; c.naturalWidth = l; return IMG[nom] = c;
 }
-let POSES = null, heros = joueur === 'charlie' ? 'charlie' : 'come';
+let POSES = null, heros = persoDe(joueur);
 fetch('assets/poses.json').then(r => r.json()).then(p => { POSES = p; });
 // dessine une pose ancrée aux pieds et à la tête
 function pose(atlas, nom, x, y, k = 0.5, gauche = false) {
@@ -102,14 +102,28 @@ const quiGarde = () => S.N.duo ? ['papa', 'maman'][Math.max(0, S.gardien.buts - 
 // ---------- Meilleurs scores, gardés sur l'appareil ----------
 const CLE = 'come-scores';
 let partie = 0, dejaNotee = null, scores = [];
-try { const l = JSON.parse(localStorage.getItem(CLE)); if (Array.isArray(l)) scores = l.filter(q => q && q.score > 0).slice(0, 5); } catch (e) { /* stockage illisible ou refusé : on joue sans */ }
+try { const l = JSON.parse(localStorage.getItem(CLE)); if (Array.isArray(l)) scores = l.filter(q => q && q.score > 0).slice(0, 60); } catch (e) { /* stockage illisible ou refusé : on joue sans */ }
+const deQui = q => q.joueur || q.heros, nomScore = q => q.ami ? q.nom : JOUEURS[deQui(q)] || q.nom || 'Côme';
+// meilleur score des autres téléphones, reçu pendant un défi en ligne
+const CLE_AMIS = 'come-amis'; let amis = [];
+const propreAmi = (nom, s) => (nom = netNom(nom)) && s && Number.isInteger(s.score) && s.score > 0 && s.score < 1e7 && NIVEAUX.some(N => N.id === s.niveau) && Number.isFinite(s.date) && Math.abs(s.date) < 8e15 ? { ami: true, nom, score: s.score, niveau: s.niveau, date: s.date } : null;
+try { amis = (JSON.parse(lireCle(CLE_AMIS)) || []).map(q => propreAmi(q.nom, q)).filter(Boolean).slice(0, 12); } catch (e) { /* illisible */ }
+function noterAmi(nom, s) { nom = netNom(nom); if (!nom || memeNom(nom, 'Invité')) return; const q = propreAmi(nom, s); amis = [...(q ? [q] : []), ...amis.filter(a => !memeNom(a.nom, nom))].slice(0, 12); ecrireCle(CLE_AMIS, JSON.stringify(amis)); }
+// d'abord le meilleur de chacun, puis les autres parties s'il reste de la place
+function classement() {
+  const vus = new Set(), tous = [...scores, ...amis].sort((a, b) => b.score - a.score), un = [], reste = []; for (const q of tous) { const n = nomScore(q); (vus.has(n) ? reste : un).push(q); vus.add(n); }
+  return [...un, ...reste].slice(0, 5).sort((a, b) => b.score - a.score);
+}
 // noté à la fin de chaque niveau : une partie arrêtée en route compte, et ne prend qu'une ligne
 function noterScore() {
   if (dejaNotee === S || !partie) return; dejaNotee = S;
-  const moi = { id: partie, heros, joueur, score: S.score, niveau: S.N.id, date: Date.now() }, deja = scores.find(q => q.id === partie);
+  const moi = { id: partie, heros, joueur, nom: JOUEURS[joueur], score: S.score, niveau: S.N.id, date: Date.now() }, deja = scores.find(q => q.id === partie);
   if (deja && deja.score >= moi.score) return;
-  scores = [...scores.filter(q => q.id !== partie), moi].sort((a, b) => b.score - a.score).slice(0, 5);
+  // cinq par joueur : les bonnes parties de l'un n'effacent pas celles des autres
+  const miens = [...scores.filter(q => q.id !== partie && deQui(q) === joueur), moi].sort((a, b) => b.score - a.score).slice(0, 5);
+  scores = [...scores.filter(q => q.id !== partie && deQui(q) !== joueur), ...miens].sort((a, b) => b.score - a.score);
   try { localStorage.setItem(CLE, JSON.stringify(scores)); } catch (e) { /* idem */ }
+  Ligne.presenter();
 }
 
 // partie en cours, gardée au début de chaque niveau : on peut fermer le jeu et reprendre
@@ -121,7 +135,7 @@ function garderSuite(q) { suite = q; if (joueur) ecrireCle(cleDe(CLE_SUITE), q ?
 // recommencer rend le score et les ballons du début du niveau, pas ceux perdus depuis
 function recommencer() { toutLacher(); lancer(S.n, { ...(suite && suite.n === S.n ? suite.garde : {}), diff: S.diff, dur: S.dur }); }
 function arreter() { toutLacher(); taire(); S = G.nouvelle(); effets = []; bulle = null; dialogue = []; etat = 'titre'; }
-function reprendre() { heros = joueur !== 'invite' && joueur || (suite.heros === 'charlie' ? 'charlie' : 'come'); partie = suite.partie; bilan = { ...suite.bilan }; lancer(suite.n, { ...suite.garde, diff: progres.diff }); }
+function reprendre() { heros = joueur === 'invite' && suite.heros === 'charlie' ? 'charlie' : persoDe(joueur); partie = suite.partie; bilan = { ...suite.bilan }; lancer(suite.n, { ...suite.garde, diff: progres.diff }); }
 
 // ---------- Répliques ----------
 const REPLIQUES = {
@@ -273,7 +287,7 @@ function zone(p) {
   return p.x < (b.tir.x + b.saut.x) / 2 ? 'tir' : 'saut';
 }
 function action(p) { // écrans titre, carte, pause et fin
-  if (etat === 'titre' && p && p.y < 262 && scores.length) etat = 'scores';
+  if (etat === 'titre' && p && p.y < 262 && classement().length) etat = 'scores';
   else if (etat === 'scores') etat = 'titre';
   else if (etat === 'titre' && p && p.y > 642 && suite) reprendre();
   else if (etat === 'titre') { if (p && joueur === 'invite') heros = p.x < W / 2 + 52 ? 'come' : 'charlie'; if (!reglesVues()) { ouvrirRegles(true); return true; } SONS.toc(); aller('niveaux'); }
@@ -338,7 +352,8 @@ function ballon(x, y, r, rot = 0, coul = peau()) {
   ctx.lineWidth = 2.5; for (let i = 0; i < 5; i++) { const a = i * 1.2566; ctx.beginPath(); ctx.moveTo(Math.sin(a) * r * 0.4, -Math.cos(a) * r * 0.4); ctx.lineTo(Math.sin(a) * r * 0.9, -Math.cos(a) * r * 0.9); ctx.stroke(); }
   ctx.restore();
 }
-function texte(t, x, y, s, coul = IVOIRE, al = 'center') {
+function texte(t, x, y, s, coul = IVOIRE, al = 'center', max = 0) {
+  if (max) { ctx.font = `900 ${s}px system-ui,-apple-system,sans-serif`; s *= Math.min(1, max / ctx.measureText(t).width); }   // un nom long rétrécit
   ctx.font = `900 ${s}px system-ui,-apple-system,sans-serif`; ctx.textAlign = al; ctx.lineJoin = 'round'; ctx.lineWidth = s * 0.24; ctx.strokeStyle = ENCRE; ctx.strokeText(t, x, y); ctx.fillStyle = coul; ctx.fillText(t, x, y);
 }
 function fond(nom = S.zone ? S.N.decor === 'ciel' ? 'dore' : 'vestiaires' : S.N.decor, o = (S.camX - (S.zone ? G.CAVE * TILE : 0)) * 0.35) {
@@ -581,16 +596,16 @@ function paroles(q) {
 }
 const CARTES = () => joueur !== 'invite' ? [[heros, W / 2, 292, 340, 0.92]] : [['come', W / 2 - 130, 292, 340, 0.92], ['charlie', W / 2 + 190, 352, 250, 0.68]];
 function ecranTitre(now) {
-  fond('stade', 540 + Math.sin(now / 9000) * 200); voile(0.28); texte('CÔME', W / 2, 168 + Math.sin(now / 420) * 4, 160, JAUNE); texte('le roi du jongle', W / 2, 216, 34); if (scores.length) texte(`★ Record : ${scores[0].score} · voir les scores`, W / 2, 250, 25, JAUNE); if (joueur === 'invite') texte('Choisis ton joueur', W / 2 + 190, 332, 25, '#fff'); else if (joueur) { texte('Salut', W / 2 + 280, 420, 40, '#fff'); texte(JOUEURS[joueur] + ' !', W / 2 + 280, 468, 44, JAUNE); }
-  for (const [n, x, y, l, k] of CARTES()) { const a = heros === n; ctx.fillStyle = a ? 'rgba(255,198,26,.94)' : 'rgba(18,38,63,.76)'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 6; ctx.beginPath(); ctx.roundRect(x - l / 2, y, l, 638 - y, 28); ctx.fill(); ctx.stroke(); pose(n, a ? 'victoire' : 'face', x, 578 - (a ? Math.abs(Math.sin(now / 260)) * 10 : 0), k); texte(n === 'come' ? 'CÔME' : 'CHARLIE', x, 622, l > 300 ? 44 : 32); }
+  fond('stade', 540 + Math.sin(now / 9000) * 200); voile(0.28); texte('CÔME', W / 2, 168 + Math.sin(now / 420) * 4, 160, JAUNE); texte('le roi du jongle', W / 2, 216, 34); const R1 = classement()[0]; if (R1) texte(`★ Record : ${R1.score} · voir les scores`, W / 2, 250, 25, JAUNE); if (joueur === 'invite') texte('Choisis ton joueur', W / 2 + 190, 332, 25, '#fff'); else if (joueur) { texte('Salut', W / 2 + 280, 420, 40, '#fff'); texte(JOUEURS[joueur] + ' !', W / 2 + 280, 468, 44, JAUNE, 'center', 200); }
+  for (const [n, x, y, l, k] of CARTES()) { const a = heros === n; ctx.fillStyle = a ? 'rgba(255,198,26,.94)' : 'rgba(18,38,63,.76)'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 6; ctx.beginPath(); ctx.roundRect(x - l / 2, y, l, 638 - y, 28); ctx.fill(); ctx.stroke(); pose(n, a ? 'victoire' : 'face', x, 578 - (a ? Math.abs(Math.sin(now / 260)) * 10 : 0), k); texte((PERSOS[joueur] ? JOUEURS[joueur] : n === 'come' ? 'Côme' : 'Charlie').toUpperCase(), x, 622, l > 300 ? 44 : 32, IVOIRE, 'center', l - 40); }
   if (suite) { ctx.fillStyle = '#e8352f'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.beginPath(); ctx.roundRect(W / 2 - 300, 650, 600, 60, 30); ctx.fill(); ctx.stroke(); texte(`▶ Reprendre : ${NIVEAUX[suite.n].id} ${NIVEAUX[suite.n].nom}`, W / 2, 690, 28); }
   else texte(matchMedia('(pointer: coarse)').matches ? 'Touche ton joueur pour commencer' : 'Clavier : flèches, Espace, X pour tirer', W / 2, 690, 20);
 }
 function ecranScores() {
   fond('stade', 540); voile(0.5); texte('MEILLEURS SCORES', W / 2, 130, 72, JAUNE);
-  for (const [i, q] of scores.entries()) {
+  for (const [i, q] of classement().entries()) {
     const y = 200 + i * 86, x = W / 2 - 400, moi = q.id === partie; ctx.fillStyle = moi ? 'rgba(255,198,26,.92)' : 'rgba(18,38,63,.78)'; ctx.beginPath(); ctx.roundRect(x, y, 800, 74, 20); ctx.fill();
-    texte(i + 1, x + 44, y + 50, 38); texte(JOUEURS[q.joueur || q.heros] || 'Côme', x + 100, y + 49, 34, IVOIRE, 'left'); texte(q.score, x + 470, y + 50, 40, IVOIRE, 'right');
+    texte(i + 1, x + 44, y + 50, 38); texte(nomScore(q), x + 84, y + 49, 34, IVOIRE, 'left', 250); texte(q.score, x + 470, y + 50, 40, IVOIRE, 'right');
     texte(`niveau ${q.niveau}`, x + 510, y + 47, 24, IVOIRE, 'left'); texte(new Date(q.date).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }), x + 770, y + 47, 24, IVOIRE, 'right');
   }
   texte('Touche pour revenir', W / 2, 682, 28);
@@ -643,14 +658,33 @@ function ouvrirJoueurs() {
   const vieux = ancienAlbum(), n = vieux ? Album.possedees(vieux) : 0, e = vieux ? Album.total(vieux, NIVEAUX) : 0, s = (v, m) => `${v} ${m}${v > 1 ? 's' : ''}`;
   $('joueurs-titre').textContent = vieux ? 'À qui est cet album ?' : 'Qui joue ?';
   $('joueurs-aide').textContent = vieux ? `Il y a déjà une partie sur cet appareil : ${s(n, 'vignette')}, ${s(e, 'étoile')}. On la garde pour qui ?` : 'Chacun garde ses étoiles, ses gestes et son album.';
+  montrerCartes(); $('joueurs-choix').hidden = false; $('nouveau').hidden = true; $('joueur-nouveau').hidden = !!vieux || Object.keys(PERSOS).length >= JOUEURS_MAX;
   $('joueur-invite').hidden = !!vieux; $('joueurs-retour').hidden = !joueur; for (const [j, atlas] of [['come', 'come'], ['charlie', 'charlie']]) portrait($('joueur-' + j), atlas, 'victoire');
   for (const j in JOUEURS) $('joueur-' + j).setAttribute('aria-pressed', String(j === joueur)); $('joueurs').classList.add('ouvert'); $('joueurs').scrollTop = 0;
+}
+// une carte par joueur ajouté, avant « Nouveau »
+function montrerCartes() {
+  for (const b of document.querySelectorAll('.equipe [data-ajout]')) b.remove();
+  for (const id in PERSOS) { const b = document.createElement('button'), n = document.createElement('b'); b.type = 'button'; b.id = 'joueur-' + id; b.dataset.ajout = b.dataset.joueur = id; n.textContent = JOUEURS[id]; b.append(n); $('joueur-nouveau').before(b); portrait(b, PERSOS[id], 'victoire'); }
+}
+let persoNeuf = 'come';
+function ouvrirNouveau() {
+  $('joueurs-titre').textContent = 'Nouveau joueur'; $('joueurs-choix').hidden = true; $('nouveau').hidden = false; $('nom').value = ''; $('nom-aide').textContent = 'Ce nom sera dans les scores.'; montrerPerso('come'); $('joueurs').scrollTop = 0;
+}
+function montrerPerso(p) { persoNeuf = p; for (const q of ['come', 'charlie']) { portrait($('perso-' + q), q, 'victoire'); $('perso-' + q).setAttribute('aria-pressed', String(q === p)); } }
+function creerJoueur() {
+  const nom = netNom($('nom').value); if (!/[\p{L}\p{N}]/u.test(nom)) { $('nom-aide').textContent = 'Écris d’abord ton nom.'; return; }
+  if (Object.values(JOUEURS).some(n => memeNom(n, nom))) { $('nom-aide').textContent = 'Ce nom est déjà pris sur cet appareil.'; return; }
+  const id = 'j' + Date.now().toString(36); JOUEURS[id] = nom; PERSOS[id] = persoNeuf; garderJoueurs(); $('nom').blur();
+  // l'invité qui donne son nom garde sa partie
+  if (joueur === 'invite') { for (const k of [CLE_PROGRES, CLE_SUITE]) ecrireCle(cleDe(k, id), lireCle(cleDe(k))); const ids = [partie, suite && suite.partie]; for (const q of scores) if (q.joueur === 'invite' && ids.includes(q.id)) { q.joueur = id; q.nom = nom; } ecrireCle(CLE, JSON.stringify(scores)); }
+  choisirJoueur(id);
 }
 function viderInvite() { ecrireCle(cleDe(CLE_PROGRES, 'invite'), null); ecrireCle(cleDe(CLE_SUITE, 'invite'), null); }
 function choisirJoueur(j) {
   if (j !== joueur) {
     if (joueur === 'invite' || j === 'invite') viderInvite();   // une partie d'invité ne sert qu'à un invité
-    joueur = j; ecrireCle('come-joueur', j); progres = lireProgres(cleDe(CLE_PROGRES)); lireSuite(); partie = 0; accueilPret = annivVu = false; heros = j === 'charlie' ? 'charlie' : 'come'; montrerAlbum(); suivreJoueur();
+    joueur = j; ecrireCle('come-joueur', j); progres = lireProgres(cleDe(CLE_PROGRES)); lireSuite(); partie = 0; accueilPret = annivVu = false; heros = persoDe(j); montrerAlbum(); suivreJoueur();
   }
   montrerJoueur(); $('joueurs').classList.remove('ouvert');
 }
@@ -658,6 +692,7 @@ function montrerJoueur() { $('changer-nom').textContent = joueur ? JOUEURS[joueu
 function effacerJoueur() {
   for (const k of [CLE_PROGRES, CLE_SUITE]) { ecrireCle(cleDe(k), null); if (lireCle('come-range') === joueur) ecrireCle(k, null); }
   scores = scores.filter(q => (q.joueur || q.heros) !== joueur); ecrireCle(CLE, JSON.stringify(scores)); ecrireCle('come-joueur', null); ecrireCle('come-regles', null);
+  if (PERSOS[joueur]) { delete PERSOS[joueur]; delete JOUEURS[joueur]; garderJoueurs(); }
 }
 {
   const P = new URLSearchParams(location.search), force = P.get('installer'), tactile = matchMedia('(pointer: coarse)').matches;
@@ -669,7 +704,7 @@ function effacerJoueur() {
   // le jeu bloque les gestes sur tout le document : menu et panneaux gardent les leurs
   for (const [id, f] of [['pause-reprendre', () => { etat = 'jeu'; }], ['pause-recommencer', recommencer], ['pause-niveaux', () => { arreter(); aller('niveaux'); }], ['pause-arreter', arreter]]) $(id).addEventListener('click', () => { $(id).blur(); audio(); if (etat === 'pause') f(); });
   montrerSon(); $('son').addEventListener('click', () => { $('son').blur(); audio(); reglerSon(); });
-  for (const q of [$('menu'), $('son'), $('regles'), $('installer'), $('joueurs')]) for (const n of ['pointerdown', 'pointermove', 'touchstart', 'touchmove', 'keydown']) q.addEventListener(n, e => e.stopPropagation());
+  for (const q of [$('menu'), $('son'), $('regles'), $('installer'), $('joueurs')]) for (const n of ['pointerdown', 'pointermove', 'touchstart', 'touchmove', 'keydown', ...(q.id === 'joueurs' ? ['selectstart', 'contextmenu'] : [])]) q.addEventListener(n, e => e.stopPropagation());
   // Android et Chrome proposent une installation en une touche
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); invite = e; $('installer-android').hidden = false; $('installer-bouton').hidden = false; $('installer-etapes').hidden = true; });
   $('installer-bouton').addEventListener('click', async () => { if (!invite) return; invite.prompt(); const r = await invite.userChoice; invite = null; $('installer-bouton').hidden = true; if (r.outcome === 'accepted') $('installer').classList.remove('ouvert'); else $('installer-etapes').hidden = false; });
@@ -678,7 +713,9 @@ function effacerJoueur() {
   $('ouvrir-album').addEventListener('click', () => { $('ouvrir-album').blur(); audio(); aller('album'); });
   { const b = $('effacer'); let sur = 0; b.addEventListener('click', () => { if (!sur) { b.textContent = `Sûr ? Touche encore : ${JOUEURS[joueur]} perd tout`; sur = setTimeout(() => { sur = 0; montrerJoueur(); }, 5000); return; } clearTimeout(sur); effacerJoueur(); location.reload(); }); }
   montrerJoueur(); $('changer').addEventListener('click', () => { $('changer').blur(); audio(); if (POSES) ouvrirJoueurs(); }); $('joueurs-retour').addEventListener('click', () => $('joueurs').classList.remove('ouvert'));
-  for (const j in JOUEURS) $('joueur-' + j).addEventListener('click', () => { audio(); SONS.toc(); if (ancienAlbum()) { rangerAncien(j); ouvrirJoueurs(); } else choisirJoueur(j); });
+  document.querySelector('.equipe').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; audio(); SONS.toc(); const j = b.dataset.joueur; if (!j) ouvrirNouveau(); else if (ancienAlbum()) { rangerAncien(j); ouvrirJoueurs(); } else choisirJoueur(j); });
+  for (const q of ['come', 'charlie']) $('perso-' + q).addEventListener('click', () => { audio(); SONS.toc(); montrerPerso(q); });
+  $('nouveau-ok').addEventListener('click', () => { audio(); creerJoueur(); }); $('nom').addEventListener('keydown', e => { if (e.key === 'Enter') creerJoueur(); }); $('nouveau-retour').addEventListener('click', () => { $('nom').blur(); ouvrirJoueurs(); });
   $('ouvrir-regles').addEventListener('click', () => { $('ouvrir-regles').blur(); ouvrirRegles(false); });
   $('installer-passer').addEventListener('click', () => { $('installer-passer').blur(); $('installer').classList.remove('ouvert'); audio(); });
   $('regles-ok').addEventListener('click', () => {
