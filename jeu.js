@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = 18;   // même numéro que le cache de sw.js, vérifié par tests.js
+const VERSION = 19;   // même numéro que le cache de sw.js, vérifié par tests.js
 const { TILE, ROWS, SOL, COLS, BMAX, T, NIVEAUX } = G;
 let H = 720; const ENCRE = '#1d1026', IVOIRE = '#fff6e0', JAUNE = '#ffc61a', BLEU = '#0b6fe0';
 const cv = document.getElementById('jeu'), ctx = cv.getContext('2d');
@@ -41,7 +41,7 @@ function peindre(nom) {
   }
   c.complete = true; c.naturalWidth = l; return IMG[nom] = c;
 }
-let POSES = null, heros = 'come';
+let POSES = null, heros = joueur === 'charlie' ? 'charlie' : 'come';
 fetch('assets/poses.json').then(r => r.json()).then(p => { POSES = p; });
 // dessine une pose ancrée aux pieds et à la tête
 function pose(atlas, nom, x, y, k = 0.5, gauche = false) {
@@ -106,7 +106,7 @@ try { const l = JSON.parse(localStorage.getItem(CLE)); if (Array.isArray(l)) sco
 // noté à la fin de chaque niveau : une partie arrêtée en route compte, et ne prend qu'une ligne
 function noterScore() {
   if (dejaNotee === S || !partie) return; dejaNotee = S;
-  const moi = { id: partie, heros, score: S.score, niveau: S.N.id, date: Date.now() }, deja = scores.find(q => q.id === partie);
+  const moi = { id: partie, heros, joueur, score: S.score, niveau: S.N.id, date: Date.now() }, deja = scores.find(q => q.id === partie);
   if (deja && deja.score >= moi.score) return;
   scores = [...scores.filter(q => q.id !== partie), moi].sort((a, b) => b.score - a.score).slice(0, 5);
   try { localStorage.setItem(CLE, JSON.stringify(scores)); } catch (e) { /* idem */ }
@@ -115,12 +115,13 @@ function noterScore() {
 // partie en cours, gardée au début de chaque niveau : on peut fermer le jeu et reprendre
 const CLE_SUITE = 'come-suite';
 let suite = null;
-try { const q = JSON.parse(localStorage.getItem(CLE_SUITE)); if (q && q.garde && q.bilan) { q.n = NIVEAUX.findIndex(N => N.id === (q.id || ['1-1', '1-2', '1-3', '2-1', '3-1', '4-1'][q.n])); if (q.n > 0) suite = q; } } catch (e) { /* idem */ }
-function garderSuite(q) { suite = q; try { if (q) localStorage.setItem(CLE_SUITE, JSON.stringify(q)); else localStorage.removeItem(CLE_SUITE); } catch (e) { /* idem */ } }
+function lireSuite() { suite = null; if (joueur) try { const q = JSON.parse(localStorage.getItem(cleDe(CLE_SUITE))); if (q && q.garde && q.bilan) { q.n = NIVEAUX.findIndex(N => N.id === (q.id || ['1-1', '1-2', '1-3', '2-1', '3-1', '4-1'][q.n])); if (q.n > 0) suite = q; } } catch (e) { /* idem */ } }
+lireSuite();
+function garderSuite(q) { suite = q; if (joueur) ecrireCle(cleDe(CLE_SUITE), q ? JSON.stringify(q) : null); }
 // recommencer rend le score et les ballons du début du niveau, pas ceux perdus depuis
 function recommencer() { toutLacher(); lancer(S.n, { ...(suite && suite.n === S.n ? suite.garde : {}), diff: S.diff, dur: S.dur }); }
 function arreter() { toutLacher(); taire(); S = G.nouvelle(); effets = []; bulle = null; dialogue = []; etat = 'titre'; }
-function reprendre() { heros = suite.heros === 'charlie' ? 'charlie' : 'come'; partie = suite.partie; bilan = { ...suite.bilan }; lancer(suite.n, { ...suite.garde, diff: progres.diff }); }
+function reprendre() { heros = joueur !== 'invite' && joueur || (suite.heros === 'charlie' ? 'charlie' : 'come'); partie = suite.partie; bilan = { ...suite.bilan }; lancer(suite.n, { ...suite.garde, diff: progres.diff }); }
 
 // ---------- Répliques ----------
 const REPLIQUES = {
@@ -275,7 +276,7 @@ function action(p) { // écrans titre, carte, pause et fin
   if (etat === 'titre' && p && p.y < 262 && scores.length) etat = 'scores';
   else if (etat === 'scores') etat = 'titre';
   else if (etat === 'titre' && p && p.y > 642 && suite) reprendre();
-  else if (etat === 'titre') { if (p) heros = p.x < W / 2 + 52 ? 'come' : 'charlie'; if (!reglesVues()) { ouvrirRegles(true); return true; } SONS.toc(); aller('niveaux'); }
+  else if (etat === 'titre') { if (p && joueur === 'invite') heros = p.x < W / 2 + 52 ? 'come' : 'charlie'; if (!reglesVues()) { ouvrirRegles(true); return true; } SONS.toc(); aller('niveaux'); }
   else if (etat === 'anniv') souffler(p);
   else if (['niveaux', 'gain', 'pochette', 'album', 'gestes'].includes(etat)) toucherEcran(p);
   else if (etat === 'recit') tournerPage(p);
@@ -317,7 +318,7 @@ addEventListener('keydown', e => {
   audio(); const k = TOUCHES[e.key], tir = e.key === 'x' || e.key === 'X';
   if (!k && !tir && !'pPrR'.includes(e.key)) return;
   e.preventDefault(); if (e.repeat) return;
-  if (etat === 'titre' && (k === 'g' || k === 'd')) { heros = k === 'g' ? 'come' : 'charlie'; return; }
+  if (etat === 'titre' && (k === 'g' || k === 'd')) { if (joueur === 'invite') heros = k === 'g' ? 'come' : 'charlie'; return; }
   if ('rR'.includes(e.key)) { if (etat === 'jeu' || etat === 'pause') recommencer(); return; }
   if ('pP'.includes(e.key)) { if (etat === 'jeu' || etat === 'pause') etat = etat === 'jeu' ? 'pause' : 'jeu'; return; }
   if (action()) return;
@@ -578,10 +579,10 @@ function paroles(q) {
   ctx.beginPath(); ctx.moveTo(px - 11, y - 8); ctx.lineTo(px, y + 9); ctx.lineTo(px + 11, y - 8); ctx.fill(); ctx.stroke(); ctx.fillRect(px - 10, y - 13, 20, 7);
   ctx.fillStyle = ENCRE; ctx.textAlign = 'center'; ctx.fillText(q.texte, cx, y - 20);
 }
-const CARTES = () => [['come', W / 2 - 130, 292, 340, 0.92], ['charlie', W / 2 + 190, 352, 250, 0.68]];
+const CARTES = () => joueur !== 'invite' ? [[heros, W / 2, 292, 340, 0.92]] : [['come', W / 2 - 130, 292, 340, 0.92], ['charlie', W / 2 + 190, 352, 250, 0.68]];
 function ecranTitre(now) {
-  fond('stade', 540 + Math.sin(now / 9000) * 200); voile(0.28); texte('CÔME', W / 2, 168 + Math.sin(now / 420) * 4, 160, JAUNE); texte('le roi du jongle', W / 2, 216, 34); if (scores.length) texte(`★ Record : ${scores[0].score} · voir les scores`, W / 2, 250, 25, JAUNE); texte('Choisis ton joueur', W / 2 + 190, 332, 25, '#fff');
-  for (const [n, x, y, l, k] of CARTES()) { const a = heros === n; ctx.fillStyle = a ? 'rgba(255,198,26,.94)' : 'rgba(18,38,63,.76)'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 6; ctx.beginPath(); ctx.roundRect(x - l / 2, y, l, 638 - y, 28); ctx.fill(); ctx.stroke(); pose(n, a ? 'victoire' : 'face', x, 578 - (a ? Math.abs(Math.sin(now / 260)) * 10 : 0), k); texte(n === 'come' ? 'CÔME' : 'CHARLIE', x, 622, n === 'come' ? 44 : 32); }
+  fond('stade', 540 + Math.sin(now / 9000) * 200); voile(0.28); texte('CÔME', W / 2, 168 + Math.sin(now / 420) * 4, 160, JAUNE); texte('le roi du jongle', W / 2, 216, 34); if (scores.length) texte(`★ Record : ${scores[0].score} · voir les scores`, W / 2, 250, 25, JAUNE); if (joueur === 'invite') texte('Choisis ton joueur', W / 2 + 190, 332, 25, '#fff'); else if (joueur) { texte('Salut', W / 2 + 280, 420, 40, '#fff'); texte(JOUEURS[joueur] + ' !', W / 2 + 280, 468, 44, JAUNE); }
+  for (const [n, x, y, l, k] of CARTES()) { const a = heros === n; ctx.fillStyle = a ? 'rgba(255,198,26,.94)' : 'rgba(18,38,63,.76)'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 6; ctx.beginPath(); ctx.roundRect(x - l / 2, y, l, 638 - y, 28); ctx.fill(); ctx.stroke(); pose(n, a ? 'victoire' : 'face', x, 578 - (a ? Math.abs(Math.sin(now / 260)) * 10 : 0), k); texte(n === 'come' ? 'CÔME' : 'CHARLIE', x, 622, l > 300 ? 44 : 32); }
   if (suite) { ctx.fillStyle = '#e8352f'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.beginPath(); ctx.roundRect(W / 2 - 300, 650, 600, 60, 30); ctx.fill(); ctx.stroke(); texte(`▶ Reprendre : ${NIVEAUX[suite.n].id} ${NIVEAUX[suite.n].nom}`, W / 2, 690, 28); }
   else texte(matchMedia('(pointer: coarse)').matches ? 'Touche ton joueur pour commencer' : 'Clavier : flèches, Espace, X pour tirer', W / 2, 690, 20);
 }
@@ -589,7 +590,7 @@ function ecranScores() {
   fond('stade', 540); voile(0.5); texte('MEILLEURS SCORES', W / 2, 130, 72, JAUNE);
   for (const [i, q] of scores.entries()) {
     const y = 200 + i * 86, x = W / 2 - 400, moi = q.id === partie; ctx.fillStyle = moi ? 'rgba(255,198,26,.92)' : 'rgba(18,38,63,.78)'; ctx.beginPath(); ctx.roundRect(x, y, 800, 74, 20); ctx.fill();
-    texte(i + 1, x + 44, y + 50, 38); texte(q.heros === 'charlie' ? 'Charlie' : 'Côme', x + 100, y + 49, 34, IVOIRE, 'left'); texte(q.score, x + 470, y + 50, 40, IVOIRE, 'right');
+    texte(i + 1, x + 44, y + 50, 38); texte(JOUEURS[q.joueur || q.heros] || 'Côme', x + 100, y + 49, 34, IVOIRE, 'left'); texte(q.score, x + 470, y + 50, 40, IVOIRE, 'right');
     texte(`niveau ${q.niveau}`, x + 510, y + 47, 24, IVOIRE, 'left'); texte(new Date(q.date).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }), x + 770, y + 47, 24, IVOIRE, 'right');
   }
   texte('Touche pour revenir', W / 2, 682, 28);
@@ -611,7 +612,7 @@ function boucle(now) {
     if (reste >= 1 / 120) { const k = commandes(); while (reste >= 1 / 120) { G.pas(S, 1 / 120, k); k.sautAppui = k.tirAppui = false; k.combo = null; reste -= 1 / 120; } }
     evenements(); if (S.fini && S.finT > 0.5) noterScore();
   }
-  ecranT += dt; if (etat === 'titre' && POSES && !panneauOuvert()) auMenu(!debout.matches);
+  ecranT += dt; if (etat === 'titre' && POSES && !panneauOuvert()) { if (joueur) auMenu(!debout.matches); else ouvrirJoueurs(); }
   if (etat !== 'carte' || !debout.matches) carteT -= dt; if (etat === 'carte' && carteT <= 0) { etat = 'jeu'; reste = 0; }
   $('menu').classList.toggle('ouvert', etat === 'titre'); if (document.body.classList.toggle('accueil', etat === 'titre') !== enAccueil) { enAccueil = etat === 'titre'; $('tourne-aide').textContent = enAccueil ? '' : 'Tourne ton appareil pour continuer'; } $('pause').classList.toggle('ouvert', etat === 'pause'); $('son').classList.toggle('ouvert', etat === 'titre' || etat === 'pause'); ambiance();
   if (etat === 'titre') ecranTitre(now); else if (etat === 'scores') ecranScores(); else if (etat === 'carte') ecranCarte(); else if (etat === 'fete') ecranFete(now); else if (etat === 'recit') ecranRecit(dt, now); else if (etat === 'niveaux') ecranNiveaux(now); else if (etat === 'gain') ecranGain(now); else if (etat === 'pochette') ecranPochette(now); else if (etat === 'album') ecranAlbum(now); else if (etat === 'gestes') ecranGestes(); else if (etat === 'anniv') ecranAnniversaire(dt, now); else if (etat === 'tirs') ecranSeance(dt, now); else dessiner(dt);
@@ -629,9 +630,34 @@ function ouvrirRegles(jouer) {
   puisJouer = jouer; $('regles-ok').textContent = jouer ? 'C’est parti !' : 'Retour'; $('regles').classList.add('ouvert'); $('regles').scrollTop = 0;
   if (POSES) for (const li of document.querySelectorAll('[data-pose]')) {
     let [atlas, nom] = li.dataset.pose.split(' '); if (atlas === 'heros') atlas = heros;
-    const c = li.querySelector('canvas') || li.insertBefore(document.createElement('canvas'), li.firstChild), [x, y, w, h] = POSES[atlas][nom], k = Math.min(174 / w, 198 / h);
-    c.width = 174; c.height = 198; c.getContext('2d').drawImage(IMG[atlas], x, y, w, h, (174 - w * k) / 2, (198 - h * k) / 2, w * k, h * k);
+    portrait(li, atlas, nom);
   }
+}
+function portrait(li, atlas, nom) {
+  const c = li.querySelector('canvas') || li.insertBefore(document.createElement('canvas'), li.firstChild), [x, y, w, h] = POSES[atlas][nom], k = Math.min(174 / w, 198 / h);
+  c.width = 174; c.height = 198; c.getContext('2d').drawImage(IMG[atlas], x, y, w, h, (174 - w * k) / 2, (198 - h * k) / 2, w * k, h * k);
+}
+
+// ---------- Qui joue ? ----------
+function ouvrirJoueurs() {
+  const vieux = ancienAlbum(), n = vieux ? Album.possedees(vieux) : 0, e = vieux ? Album.total(vieux, NIVEAUX) : 0, s = (v, m) => `${v} ${m}${v > 1 ? 's' : ''}`;
+  $('joueurs-titre').textContent = vieux ? 'À qui est cet album ?' : 'Qui joue ?';
+  $('joueurs-aide').textContent = vieux ? `Il y a déjà une partie sur cet appareil : ${s(n, 'vignette')}, ${s(e, 'étoile')}. On la garde pour qui ?` : 'Chacun garde ses étoiles, ses gestes et son album.';
+  $('joueur-invite').hidden = !!vieux; $('joueurs-retour').hidden = !joueur; for (const [j, atlas] of [['come', 'come'], ['charlie', 'charlie']]) portrait($('joueur-' + j), atlas, 'victoire');
+  for (const j in JOUEURS) $('joueur-' + j).setAttribute('aria-pressed', String(j === joueur)); $('joueurs').classList.add('ouvert'); $('joueurs').scrollTop = 0;
+}
+function viderInvite() { ecrireCle(cleDe(CLE_PROGRES, 'invite'), null); ecrireCle(cleDe(CLE_SUITE, 'invite'), null); }
+function choisirJoueur(j) {
+  if (j !== joueur) {
+    if (joueur === 'invite' || j === 'invite') viderInvite();   // une partie d'invité ne sert qu'à un invité
+    joueur = j; ecrireCle('come-joueur', j); progres = lireProgres(cleDe(CLE_PROGRES)); lireSuite(); partie = 0; accueilPret = annivVu = false; heros = j === 'charlie' ? 'charlie' : 'come'; montrerAlbum(); suivreJoueur();
+  }
+  montrerJoueur(); $('joueurs').classList.remove('ouvert');
+}
+function montrerJoueur() { $('changer-nom').textContent = joueur ? JOUEURS[joueur] : ''; $('effacer').textContent = `Tout effacer pour ${joueur === 'invite' ? 'l’invité' : JOUEURS[joueur] || 'ce joueur'} : scores, étoiles, album`; }
+function effacerJoueur() {
+  for (const k of [CLE_PROGRES, CLE_SUITE]) { ecrireCle(cleDe(k), null); if (lireCle('come-range') === joueur) ecrireCle(k, null); }
+  scores = scores.filter(q => (q.joueur || q.heros) !== joueur); ecrireCle(CLE, JSON.stringify(scores)); ecrireCle('come-joueur', null); ecrireCle('come-regles', null);
 }
 {
   const P = new URLSearchParams(location.search), force = P.get('installer'), tactile = matchMedia('(pointer: coarse)').matches;
@@ -643,14 +669,16 @@ function ouvrirRegles(jouer) {
   // le jeu bloque les gestes sur tout le document : menu et panneaux gardent les leurs
   for (const [id, f] of [['pause-reprendre', () => { etat = 'jeu'; }], ['pause-recommencer', recommencer], ['pause-niveaux', () => { arreter(); aller('niveaux'); }], ['pause-arreter', arreter]]) $(id).addEventListener('click', () => { $(id).blur(); audio(); if (etat === 'pause') f(); });
   montrerSon(); $('son').addEventListener('click', () => { $('son').blur(); audio(); reglerSon(); });
-  for (const q of [$('menu'), $('son'), $('regles'), $('installer')]) for (const n of ['pointerdown', 'pointermove', 'touchstart', 'touchmove', 'keydown']) q.addEventListener(n, e => e.stopPropagation());
+  for (const q of [$('menu'), $('son'), $('regles'), $('installer'), $('joueurs')]) for (const n of ['pointerdown', 'pointermove', 'touchstart', 'touchmove', 'keydown']) q.addEventListener(n, e => e.stopPropagation());
   // Android et Chrome proposent une installation en une touche
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); invite = e; $('installer-android').hidden = false; $('installer-bouton').hidden = false; $('installer-etapes').hidden = true; });
   $('installer-bouton').addEventListener('click', async () => { if (!invite) return; invite.prompt(); const r = await invite.userChoice; invite = null; $('installer-bouton').hidden = true; if (r.outcome === 'accepted') $('installer').classList.remove('ouvert'); else $('installer-etapes').hidden = false; });
   addEventListener('appinstalled', () => { $('installer').classList.remove('ouvert'); $('ouvrir-installer').hidden = true; });
   $('ouvrir-installer').addEventListener('click', () => { $('ouvrir-installer').blur(); $('installer').classList.add('ouvert'); });
   $('ouvrir-album').addEventListener('click', () => { $('ouvrir-album').blur(); audio(); aller('album'); });
-  { const b = $('effacer'), dit = b.textContent; let sur = 0; b.addEventListener('click', () => { if (!sur) { b.textContent = 'Sûr ? Touche encore pour tout perdre'; sur = setTimeout(() => { sur = 0; b.textContent = dit; }, 5000); return; } clearTimeout(sur); toutEffacer(['come-regles']); location.reload(); }); }
+  { const b = $('effacer'); let sur = 0; b.addEventListener('click', () => { if (!sur) { b.textContent = `Sûr ? Touche encore : ${JOUEURS[joueur]} perd tout`; sur = setTimeout(() => { sur = 0; montrerJoueur(); }, 5000); return; } clearTimeout(sur); effacerJoueur(); location.reload(); }); }
+  montrerJoueur(); $('changer').addEventListener('click', () => { $('changer').blur(); audio(); if (POSES) ouvrirJoueurs(); }); $('joueurs-retour').addEventListener('click', () => $('joueurs').classList.remove('ouvert'));
+  for (const j in JOUEURS) $('joueur-' + j).addEventListener('click', () => { audio(); SONS.toc(); if (ancienAlbum()) { rangerAncien(j); ouvrirJoueurs(); } else choisirJoueur(j); });
   $('ouvrir-regles').addEventListener('click', () => { $('ouvrir-regles').blur(); ouvrirRegles(false); });
   $('installer-passer').addEventListener('click', () => { $('installer-passer').blur(); $('installer').classList.remove('ouvert'); audio(); });
   $('regles-ok').addEventListener('click', () => {

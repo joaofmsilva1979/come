@@ -231,12 +231,13 @@ async function empreinte(mot) {
   if (!empreintes[mot]) { const o = new TextEncoder(), k = await crypto.subtle.importKey('raw', o.encode(mot), 'PBKDF2', false, ['deriveBits']); empreintes[mot] = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: o.encode('come-defi'), iterations: 300000 }, k, 256); }
   return empreintes[mot];
 }
+let suivreJoueur;
 // Le code secret reste sur l'appareil : seule son empreinte part au serveur, pour ouvrir la bonne salle.
 const Ligne = {
   ws: null, moi: 'come', code: '', la: false, ouvert: false, double: false, attend: false, essai: 0, vie: 0,
   envoyer(m) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); },
   async connecter() {
-    clearTimeout(this.minuterie); this.fermer(); if (!SERVEUR || this.code.length < 8 || document.hidden || this.double) { montrerLigne(); return; }
+    clearTimeout(this.minuterie); this.fermer(); if (!SERVEUR || this.code.length < 8 || document.hidden || this.double || !joueur) { montrerLigne(); return; }
     const tour = ++this.vie, h = await empreinte(this.code); if (tour !== this.vie) return;
     const w = this.ws = new WebSocket(`${SERVEUR}/salle/${[...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('')}/${this.moi}`);
     w.onopen = () => { if (w !== this.ws) return; this.ouvert = true; this.essai = 0; this.pong = Date.now(); montrerLigne(); };
@@ -273,10 +274,11 @@ function recevoir(m) {
 function accepter() { const premier = autre(Ligne.moi), id = Date.now(); Ligne.attend = false; Ligne.envoyer({ t: 'ok', premier, id, regle: REGLE }); if (etat === 'jeu' || etat === 'pause') arreter(); ouvrirSeance(premier, true, id); }   // celui qui défie tire en premier
 
 function montrerLigne(note = '') {
+  $('qui-es-tu').hidden = !!joueur && joueur !== 'invite';
   const lui = NOMS[autre(Ligne.moi)], pret = Ligne.code.length >= 8; $('ligne').hidden = !SERVEUR; $('ligne-bientot').hidden = !!SERVEUR;
   for (const n of ['come', 'charlie']) $('moi-' + n).setAttribute('aria-pressed', String(Ligne.moi === n));
   $('tirs-ordi').textContent = '▶ Jouer contre l’ordi'; $('tirs-defi').textContent = Ligne.attend ? 'Annuler le défi' : `Défier ${lui}`; $('tirs-defi').disabled = !Ligne.la;
-  $('ligne-etat').textContent = note || (!pret ? '8 lettres ou plus, le même sur les deux appareils.' : Ligne.double ? `${NOMS[Ligne.moi]} est déjà connecté sur un autre appareil. Choisis l’autre joueur, ou touche ton nom pour revenir ici.` : !Ligne.ouvert ? 'Connexion…' : Ligne.attend ? `On attend la réponse de ${lui}…` : Ligne.la ? `🟢 ${lui} est là !` : `${lui} n’a pas encore ouvert le jeu.`);
+  $('ligne-etat').textContent = note || (!pret ? '8 lettres ou plus, le même sur les deux appareils.' : Ligne.double ? `${NOMS[Ligne.moi]} est déjà connecté sur un autre appareil. Pour revenir ici, touche OK.` : !Ligne.ouvert ? 'Connexion…' : Ligne.attend ? `On attend la réponse de ${lui}…` : Ligne.la ? `🟢 ${lui} est là !` : `${lui} n’a pas encore ouvert le jeu.`);
   for (const n in R.NIVEAUX) $('niv-' + n).setAttribute('aria-pressed', String(niveau === n)); $('tirs-petit').textContent = Ligne.la ? `🟢 ${lui} est là !` : 'au doigt';
 }
 {
@@ -301,5 +303,7 @@ function montrerLigne(note = '') {
   for (const q of [$('tourne'), $('sortie')]) for (const n of ['pointerdown', 'pointermove', 'touchstart', 'touchmove']) q.addEventListener(n, e => e.stopPropagation());
   addEventListener('online', () => Ligne.connecter());
   setInterval(() => { if (!Ligne.ouvert) return; if (Date.now() - Ligne.pong > 25000) { Ligne.connecter(); return; } Ligne.ws.send('ping'); }, 10000);
-  montrerLigne(); Ligne.connecter();
+  // le joueur de l'accueil est aussi celui des tirs au but ; un invité choisit
+  suivreJoueur = () => { if (Ligne.attend) Ligne.envoyer({ t: 'annule' }); Ligne.attend = Ligne.double = false; if (joueur !== 'invite') Ligne.moi = joueur; garder(); Ligne.connecter(); };
+  if (joueur && joueur !== 'invite') Ligne.moi = joueur; montrerLigne(); Ligne.connecter();
 }

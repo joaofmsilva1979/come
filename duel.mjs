@@ -15,7 +15,7 @@ async function ouvrir(qui, port, taille = '844,390') {
   let id = 0; const attente = new Map(), erreurs = []; ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id) attente.get(m.id)(m.result); if (m.method === 'Runtime.exceptionThrown') erreurs.push(m.params.exceptionDetails.exception?.description?.slice(0, 200)); };
   const env = (method, params = {}) => new Promise(f => { attente.set(++id, f); ws.send(JSON.stringify({ id, method, params })); }), js = async x => { const r = await env('Runtime.evaluate', { expression: x, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) erreurs.push(r.exceptionDetails.exception?.description); return r.result?.value; };
   await env('Runtime.enable'); await env('Page.enable'); await env('Network.enable'); await env('Page.navigate', { url: PAGE + '?installer=ordi&serveur=' + SERVEUR }); await pause(3000);
-  await js(`$('installer').classList.remove('ouvert'); $('moi-${qui}').click(); $('mot').value='${MOT}'; $('mot-ok').click();
+  await js(`$('installer').classList.remove('ouvert'); $('joueurs').classList.remove('ouvert'); choisirJoueur('${qui}'); $('mot').value='${MOT}'; $('mot-ok').click();
     { const normal = avancerSeance; avancerSeance = dt => { for (let i = 0; i < 3 && D; i++) normal(dt); }; }   // temps accéléré trois fois : l'essai tient en une minute
     // un joueur automatique qui passe par de vrais gestes ; le verrou évite deux gestes à la fois
     window.robot = false; let pris = false; const ev = (n, x, y) => document.dispatchEvent(new PointerEvent(n, { pointerId: 9, clientX: offX + x * ech, clientY: offY + y * ech, cancelable: true, bubbles: true }));

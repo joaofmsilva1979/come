@@ -80,6 +80,11 @@ body.seance #tourne{display:none!important}
 #tirs button:disabled{background:none;color:#fff;border:2px solid #fff;opacity:.6}
 .duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:16px;max-width:900px;margin:0 auto;align-items:center}
 #tirs h1{margin:0}
+.equipe{display:flex;gap:14px;justify-content:center;max-width:720px;margin:0 auto}
+.panneau .equipe button{flex:1 1 0;min-width:0;max-width:210px;margin:0;padding:12px 4px;border:4px solid #fff;border-radius:24px;background:#12263f;color:#fff;font-size:22px}
+.panneau .equipe button[aria-pressed=true]{background:#ffc61a;color:#1d1026}
+.equipe canvas,.equipe .ballon{position:static;display:block;height:min(150px,34vh);width:auto;max-width:100%;margin:0 auto 6px;object-fit:contain}
+.equipe .ballon{display:grid;place-items:center;font-size:64px}
 #tirs p{margin:6px auto}
 #ligne{border:2px solid rgba(255,255,255,.45);border-radius:18px;padding:10px 16px 16px}
 #ligne h2,#ligne h3{font-size:20px;margin:2px 0}
@@ -104,7 +109,7 @@ body.seance #tourne{display:none!important}
 <span id="tourne-aide" role="status"></span><button id="tourne-menu" class="partie" type="button">Menu principal</button></div>
 <nav id="menu" aria-label="Informations">
 <div><button id="ouvrir-tirs" type="button">⚽ Tirs au but<small id="tirs-petit">au doigt</small></button><button id="ouvrir-installer" type="button">Installer l’appli</button><button id="ouvrir-regles" type="button">Règles du jeu</button></div>
-<div><button id="ouvrir-album" type="button">Album<small></small></button><a href="confidentialite.html">Confidentialité<small id="version"></small></a></div>
+<div><button id="changer" type="button">Changer de joueur<small id="changer-nom"></small></button><button id="ouvrir-album" type="button">Album<small></small></button><a href="confidentialite.html">Confidentialité<small id="version"></small></a></div>
 </nav>
 <div id="regles" class="panneau" role="dialog" aria-modal="true" aria-labelledby="regles-titre">
 <h1 id="regles-titre">Règles du jeu</h1>
@@ -156,10 +161,16 @@ body.seance #tourne{display:none!important}
 <p>Plein écran, sans barre du navigateur, et jouable sans internet.</p>
 <button id="installer-passer" class="discret" type="button">Continuer dans le navigateur</button>
 </div>
+<div id="joueurs" class="panneau" role="dialog" aria-modal="true" aria-labelledby="joueurs-titre">
+<h1 id="joueurs-titre">Qui joue ?</h1>
+<div class="equipe"><button id="joueur-come" type="button"><b>Côme</b></button><button id="joueur-charlie" type="button"><b>Charlie</b></button><button id="joueur-invite" type="button"><span class="ballon" aria-hidden="true">⚽</span><b>Invité</b></button></div>
+<p id="joueurs-aide"></p>
+<button id="joueurs-retour" class="discret" type="button">Retour</button>
+</div>
 <div id="tirs" class="panneau" role="dialog" aria-modal="true" aria-labelledby="tirs-titre">
 <h1 id="tirs-titre">Tirs au but</h1>
-<div class="duo"><div><p>Qui es-tu ?</p>
-<div class="choix"><button id="moi-come" type="button">Côme</button><button id="moi-charlie" type="button">Charlie</button></div>
+<div class="duo"><div><div id="qui-es-tu"><p>Qui es-tu ?</p>
+<div class="choix"><button id="moi-come" type="button">Côme</button><button id="moi-charlie" type="button">Charlie</button></div></div>
 <div class="choix niveaux"><button id="niv-facile" type="button">Facile</button><button id="niv-normal" type="button">Normal</button><button id="niv-pro" type="button">Pro</button></div>
 <button id="tirs-ordi" type="button"></button></div>
 <div id="ligne"><h2>En ligne, chez toi et chez lui</h2>

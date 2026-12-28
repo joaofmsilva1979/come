@@ -60,12 +60,21 @@ if (typeof module !== 'undefined') module.exports = Album;
 
 // ---------- Écrans (navigateur seulement ; jeu.js fournit le dessin) ----------
 const CLE_PROGRES = 'come-progres';
-// scores, partie en cours, étoiles et vignettes ; le son et le mot secret restent
-function toutEffacer(plus = []) { for (const k of ['come-scores', 'come-suite', CLE_PROGRES, ...plus]) try { localStorage.removeItem(k); } catch (e) { /* stockage refusé */ } }
+const JOUEURS = { come: 'Côme', charlie: 'Charlie', invite: 'Invité' }, lireCle = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, ecrireCle = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* stockage refusé */ } };
 // v16, puis v18 : tout le monde repart de zéro, une seule fois par numéro
-if (typeof localStorage !== 'undefined') try { if (localStorage.getItem('come-remise') !== '18') { localStorage.setItem('come-remise', '18'); toutEffacer(); } } catch (e) { /* idem */ }
-let progres = Album.propre(null); if (typeof localStorage !== 'undefined') try { progres = Album.propre(JSON.parse(localStorage.getItem(CLE_PROGRES))); } catch (e) { /* illisible : on repart de zéro */ }
-function garderProgres() { try { localStorage.setItem(CLE_PROGRES, JSON.stringify(progres)); } catch (e) { /* stockage refusé */ } montrerAlbum(); }
+if (typeof localStorage !== 'undefined' && lireCle('come-remise') !== '18') { ecrireCle('come-remise', '18'); for (const k of ['come-scores', 'come-suite', CLE_PROGRES]) ecrireCle(k, null); }
+// chacun a son album et sa partie en cours ; null = on ne sait pas encore qui joue
+let joueur = typeof localStorage !== 'undefined' && JOUEURS[lireCle('come-joueur')] ? lireCle('come-joueur') : null;
+const cleDe = (k, j = joueur) => k + ':' + j;
+function lireProgres(k) { try { return Album.propre(JSON.parse(lireCle(k))); } catch (e) { return Album.propre(null); } }   // illisible : on repart de zéro
+let progres = typeof localStorage !== 'undefined' && joueur ? lireProgres(cleDe(CLE_PROGRES)) : Album.propre(null);
+function garderProgres() { if (joueur) ecrireCle(cleDe(CLE_PROGRES), JSON.stringify(progres)); montrerAlbum(); }
+// avant la v19 il n'y avait qu'un album par appareil : on demande une fois à qui il est, et l'original reste en copie
+function ancienAlbum() {
+  if (lireCle('come-range') !== null) return null; const p = lireProgres(CLE_PROGRES), s = lireCle('come-suite');
+  if (s || p.ouvert || p.cadeau || p.poch > 1 || p.gestes.length || Album.possedees(p) || Object.keys(p.niv).length) return p; ecrireCle('come-range', ''); return null;
+}
+function rangerAncien(j) { for (const k of [CLE_PROGRES, 'come-suite']) { const v = lireCle(k); if (v !== null) ecrireCle(cleDe(k, j), v); } ecrireCle('come-range', j); }
 let zones = [], ecranT = 0, gain = null, pochette = null, zoom = null, fete = null, etoileVue = null;
 function aller(e) { etat = e; ecranT = 0; zones = []; zoom = null; }
 function toucherEcran(p) {
@@ -81,7 +90,7 @@ const s = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
 function peau() { const c = Album.BALLONS[progres.ballon][2]; return c === 'arc' ? `hsl(${performance.now() / 8 % 360} 95% 66%)` : c; }
 
 // parties d'avant l'album : les niveaux déjà atteints restent ouverts
-function reprendreAcquis() { const v = [suite ? suite.n : 0, ...scores.map(q => Math.min(NIVEAUX.length - 1, NIVEAUX.findIndex(N => N.id === q.niveau) + 1))]; progres.ouvert = Math.min(NIVEAUX.length - 1, Math.max(progres.ouvert, ...v)); }
+function reprendreAcquis() { const v = [suite ? suite.n : 0, ...scores.filter(q => (q.joueur || q.heros) === joueur).map(q => Math.min(NIVEAUX.length - 1, NIVEAUX.findIndex(N => N.id === q.niveau) + 1))]; progres.ouvert = Math.min(NIVEAUX.length - 1, Math.max(progres.ouvert, ...v)); }
 function montrerAlbum() { const b = document.getElementById('ouvrir-album'); if (!b) return; b.firstChild.data = `Album ${Album.possedees(progres)}/${Album.VIGNETTES.length}`; b.lastChild.textContent = progres.poch ? `${s(progres.poch, 'pochette')} à ouvrir !` : 'vignettes et ballons'; b.classList.toggle('cadeau', progres.poch > 0); }
 
 function choisirNiveau(n) {
