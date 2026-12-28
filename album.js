@@ -61,8 +61,8 @@ if (typeof module !== 'undefined') module.exports = Album;
 // ---------- Écrans (navigateur seulement ; jeu.js fournit le dessin) ----------
 const CLE_PROGRES = 'come-progres';
 const JOUEURS = { come: 'Côme', charlie: 'Charlie', invite: 'Invité' }, lireCle = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, ecrireCle = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* stockage refusé */ } };
-// v16, puis v18 : tout le monde repart de zéro, une seule fois par numéro
-if (typeof localStorage !== 'undefined' && lireCle('come-remise') !== '18') { ecrireCle('come-remise', '18'); for (const k of ['come-scores', 'come-suite', CLE_PROGRES]) ecrireCle(k, null); }
+// v16, v18, puis v20 : tout le monde repart de zéro, une seule fois par numéro
+if (typeof localStorage !== 'undefined' && lireCle('come-remise') !== '20') { ecrireCle('come-remise', '20'); for (const k of ['come-scores', 'come-joueur', 'come-range', ...['', ':come', ':charlie', ':invite'].flatMap(j => ['come-suite' + j, CLE_PROGRES + j])]) ecrireCle(k, null); }
 // chacun a son album et sa partie en cours ; null = on ne sait pas encore qui joue
 let joueur = typeof localStorage !== 'undefined' && JOUEURS[lireCle('come-joueur')] ? lireCle('come-joueur') : null;
 const cleDe = (k, j = joueur) => k + ':' + j;
