@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Essai connexion</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<style>
+body{margin:0;min-height:100vh;box-sizing:border-box;padding:max(28px,env(safe-area-inset-top)) 22px 28px;background:#0a58b5;color:#fff;font:600 19px/1.45 system-ui,-apple-system,sans-serif;text-align:center}
+h1{font-size:30px;margin:0 0 18px}
+#etat{font-size:24px;font-weight:800;padding:20px;border-radius:20px;background:#12263f;margin:0 auto 22px;max-width:440px}
+button{display:block;width:100%;max-width:440px;min-height:60px;margin:0 auto 14px;border:0;border-radius:30px;background:#fff;color:#12263f;font:800 20px system-ui,-apple-system,sans-serif}
+button.discret{background:none;color:#fff;text-decoration:underline;font-size:17px}
+[hidden]{display:none!important}
+ol{max-width:440px;margin:0 auto 22px;text-align:left}
+</style>
+</head>
+<body>
+<h1>Essai de connexion</h1>
+<div id="etat" role="status">Un instant…</div>
+<ol id="aide" hidden><li>Touche Partager, puis « Sur l’écran d’accueil ».</li><li>Ouvre la nouvelle icône « Essai ».</li><li>Fais l’essai depuis cette icône.</li></ol>
+<button id="google" type="button" hidden>Continuer avec Google</button>
+<button id="effacer" class="discret" type="button" hidden>Effacer cet essai</button>
+<p id="mode"></p>
+<script>
+'use strict';
+const SERVEUR = ['localhost', '127.0.0.1'].includes(location.hostname) ? 'http://localhost:8788' : 'https://come-comptes.joaofmsilva1979.workers.dev';
+const $ = id => document.getElementById(id), hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+const installe = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const demander = (chemin, o = {}) => fetch(SERVEUR + chemin, { ...o, headers: { ...(o.headers || {}), ...(localStorage.getItem('come-essai-jeton') ? { authorization: 'Bearer ' + localStorage.getItem('come-essai-jeton') } : {}) } });
+function montrer(texte, connecte) { $('etat').textContent = texte; $('google').hidden = connecte; $('effacer').hidden = !connecte; }
+async function demarrer() {
+  $('mode').textContent = installe ? 'Ouvert depuis l’écran d’accueil ✅' : 'Ouvert dans le navigateur'; $('aide').hidden = installe;
+  const h = new URLSearchParams(location.hash.slice(1)), v = localStorage.getItem('come-essai-entree'); if (location.hash) history.replaceState(null, '', location.pathname);
+  if (h.get('refus')) { montrer(h.get('refus') === 'annule' ? 'Connexion annulée.' : 'Google n’a pas répondu comme prévu (' + h.get('refus').slice(0, 10) + ').', false); return; }
+  if (h.get('entree')) {
+    if (!v) { montrer('Revenu au mauvais endroit : la page s’est ouverte hors de l’icône.', false); return; }
+    localStorage.removeItem('come-essai-entree'); const r = await fetch(SERVEUR + '/echange', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ entree: h.get('entree'), v }) });
+    if (!r.ok) { montrer('Connexion refusée. Essaie encore une fois.', false); return; } localStorage.setItem('come-essai-jeton', (await r.json()).jeton);
+  }
+  if (!localStorage.getItem('come-essai-jeton')) { montrer('Pas encore connecté.', false); return; }
+  const r = await demander('/moi'); if (r.ok) montrer('✅ Connecté ! Compte n° ' + (await r.json()).compte, true); else { localStorage.removeItem('come-essai-jeton'); montrer('Pas encore connecté.', false); }
+}
+$('google').addEventListener('click', async () => { const v = hex(crypto.getRandomValues(new Uint8Array(32))); localStorage.setItem('come-essai-entree', v); location.href = SERVEUR + '/entrer?vers=essai&d=' + hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v))); });
+$('effacer').addEventListener('click', async () => { const r = await demander('/effacer', { method: 'POST' }).catch(() => null); if (r && r.ok) { localStorage.removeItem('come-essai-jeton'); montrer('Effacé. Pas connecté.', false); } else $('etat').textContent = 'Pas effacé : pas de réseau ?'; });
+addEventListener('pageshow', e => { if (e.persisted) demarrer(); });
+demarrer().catch(() => montrer('Pas de réseau, ou serveur pas encore ouvert.', false));
+</script>
+</body>
+</html>

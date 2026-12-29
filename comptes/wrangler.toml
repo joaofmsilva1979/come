@@ -1,0 +1,22 @@
+# Connexion avec Google. Séparé de come-defi : un souci ici n'arrête pas les tirs au but.
+# Secrets, jamais dans ce fichier : GOOGLE_ID, GOOGLE_SECRET, SEL. Changer SEL fait perdre tous les comptes.
+name = "come-comptes"
+main = "worker.js"
+workers_dev = true
+preview_urls = false
+compatibility_date = "2026-12-01"
+
+[observability]
+enabled = false
+
+[[durable_objects.bindings]]
+name = "COMPTE"
+class_name = "Compte"
+
+[[durable_objects.bindings]]
+name = "FREIN"
+class_name = "Frein"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Compte", "Frein"]
