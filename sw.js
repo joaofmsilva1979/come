@@ -1,6 +1,6 @@
 // Réseau d'abord : une mise à jour arrive tout de suite ; le cache ne sert que hors connexion.
 // À chaque publication : monter le numéro, sinon l'appli installée ne se recharge pas.
-const CACHE = 'come-v24';
+const CACHE = 'come-v25';
 const FICHIERS = [
   "./",
   "./index.html",
