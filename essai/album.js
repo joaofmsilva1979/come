@@ -61,8 +61,8 @@ if (typeof module !== 'undefined') module.exports = Album;
 // ---------- Écrans (navigateur seulement ; jeu.js fournit le dessin) ----------
 const CLE_PROGRES = 'essai-progres';
 const JOUEURS = {}, PERSOS = {}, CLE_JOUEURS = 'essai-joueurs', JOUEURS_MAX = 8, lireCle = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, ecrireCle = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* stockage refusé */ } };
-// v16, v18, v20, puis v22 : tout le monde repart de zéro, une seule fois par numéro ; son et mot secret restent
-if (typeof localStorage !== 'undefined' && lireCle('essai-remise') !== '22') { try { for (const k of Object.keys(localStorage)) if (/^essai-(scores|amis|joueurs?|range|regles|suite|progres)(:|$)/.test(k)) localStorage.removeItem(k); } catch (e) { /* stockage refusé */ } ecrireCle('essai-remise', '22'); }
+// v16, v18, v20, v22, puis v25 : tout le monde repart de zéro, une seule fois par numéro, compte compris (le serveur fait pareil, voir REMISE) ; son et mot secret restent
+if (typeof localStorage !== 'undefined' && lireCle('essai-remise') !== '25') { try { for (const k of Object.keys(localStorage)) if (/^essai-(scores|amis|joueurs?|range|regles|suite|progres|synchro|retires|tableau|au-tableau|compte|compte-id|entree)(:|$)/.test(k)) localStorage.removeItem(k); } catch (e) { /* stockage refusé */ } ecrireCle('essai-remise', '25'); }
 // joueurs du compte : un nom et un personnage ; « come » et « charlie » gardent leur place aux tirs au but
 const netNom = s => String(s ?? '').normalize('NFC').replace(/[^\p{L}\p{N} .'’-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 18).trim(), memeNom = (a, b) => [a, b].map(s => s.normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase()).reduce((x, y) => x === y);
 const persoDe = j => PERSOS[j] || (j === 'charlie' ? 'charlie' : 'come'), idDe = nom => memeNom(nom, 'Côme') ? 'come' : memeNom(nom, 'Charlie') ? 'charlie' : 'j' + Date.now().toString(36);

@@ -77,17 +77,21 @@ export default {
 
 // Un compte. Les codes ne sont gardés que sous forme d'empreintes : lire le stockage ne permet pas d'entrer.
 const MOTS_JOUR = 10;   // mots secrets nouveaux par compte et par jour : une famille se trompe, un curieux ne devine pas
+// Remise à zéro générale : changer ce numéro vide chaque compte et chaque tableau d'avant, à sa prochaine ouverture. Les appareils se reconnectent.
+const REMISE = 25;
+const vider = ctx => ctx.blockConcurrencyWhile(async () => { if (await ctx.storage.get('remise') !== REMISE && (await ctx.storage.list({ limit: 1 })).size) await ctx.storage.deleteAll(); });
 export class Compte extends DurableObject {
+  constructor(ctx, env) { super(ctx, env); vider(ctx); }
   // Une écriture à la fois, tableau compris, et la clé est vérifiée au moment d'écrire : rien ne peut reparaître après un effacement.
   file = Promise.resolve();
   tour(f) { const p = this.file.then(f); this.file = p.catch(() => {}); return p; }
   avec(cle, f) { return this.tour(async () => await this.connait(cle) ? f() : null); }
-  async preparer(ticket, d) { await this.ctx.storage.put('ticket', { ticket, d, fin: Date.now() + 120000 }); await this.ctx.storage.setAlarm(Date.now() + 125000); }
+  async preparer(ticket, d) { await this.ctx.storage.put({ remise: REMISE, ticket: { ticket, d, fin: Date.now() + 120000 } }); await this.ctx.storage.setAlarm(Date.now() + 125000); }
   async entrer(ticket, d, cle) {
     return this.tour(async () => {
       const t = await this.ctx.storage.get('ticket'); if (!t || t.ticket !== ticket) return false;
       await this.ctx.storage.delete('ticket'); if (t.fin < Date.now() || t.d !== d) return false;   // une seule fois, et seulement pour l'appareil qui l'a demandé
-      await this.ctx.storage.put('cles', [...(await this.ctx.storage.get('cles') || []), cle].slice(-10)); return true;
+      await this.ctx.storage.put({ remise: REMISE, cles: [...(await this.ctx.storage.get('cles') || []), cle].slice(-10) }); return true;
     });
   }
   async connait(cle) { return (await this.ctx.storage.get('cles') || []).includes(cle); }
@@ -119,18 +123,19 @@ export class Compte extends DurableObject {
     return this.avec(cle, async () => {
       for (const t of (await this.mots()).avant) await this.publier(id, t, []);
       const e = await this.ctx.storage.get('essais'); await this.ctx.storage.deleteAll();
-      if (e && e.fin > Date.now()) { await this.ctx.storage.put('essais', e); await this.ctx.storage.setAlarm(e.fin); }   // sinon, effacer remettrait les essais de mots à zéro
+      if (e && e.fin > Date.now()) { await this.ctx.storage.put({ remise: REMISE, essais: e }); await this.ctx.storage.setAlarm(e.fin); }   // sinon, effacer remettrait les essais de mots à zéro
       return true;
     });
   }
-  async alarm() { await this.ctx.storage.delete('ticket'); const e = await this.ctx.storage.get('essais'); if (e && e.fin > Date.now()) await this.ctx.storage.setAlarm(e.fin); else await this.ctx.storage.delete('essais'); }
+  async alarm() { await this.ctx.storage.delete('ticket'); const e = await this.ctx.storage.get('essais'); if (e && e.fin > Date.now()) await this.ctx.storage.setAlarm(e.fin); else { await this.ctx.storage.delete('essais'); if (!await this.ctx.storage.get('cles')) await this.ctx.storage.deleteAll(); } }
 }
 
 // Un tableau par mot secret : les meilleurs scores de chaque compte qui connaît le mot
 export class Tableau extends DurableObject {
+  constructor(ctx, env) { super(ctx, env); vider(ctx); }
   async publier(compte, lignes) {
     const l = await this.ctx.storage.list({ prefix: 'c:' }), k = 'c:' + compte;
-    if (!lignes.length) { if (l.delete(k)) await this.ctx.storage.delete(k); } else if (l.has(k) || l.size < 100) { l.set(k, lignes); await this.ctx.storage.put(k, lignes); }
+    if (!lignes.length) { if (l.delete(k)) await this.ctx.storage.delete(k); } else if (l.has(k) || l.size < 100) { l.set(k, lignes); await this.ctx.storage.put({ remise: REMISE, [k]: lignes }); }
     return [...l].flatMap(([c, x]) => x.map(q => ({ ...q, moi: c === k }))).sort((a, b) => b.score - a.score).slice(0, 50);
   }
 }
