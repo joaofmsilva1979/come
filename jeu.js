@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = 22;   // même numéro que le cache de sw.js, vérifié par tests.js
+const VERSION = 23;   // même numéro que le cache de sw.js, vérifié par tests.js
 const { TILE, ROWS, SOL, COLS, BMAX, T, NIVEAUX } = G;
 let H = 720; const ENCRE = '#1d1026', IVOIRE = '#fff6e0', JAUNE = '#ffc61a', BLEU = '#0b6fe0';
 const cv = document.getElementById('jeu'), ctx = cv.getContext('2d');
@@ -108,11 +108,15 @@ const deQui = q => q.joueur || q.heros, nomScore = q => q.ami ? q.nom : JOUEURS[
 const CLE_AMIS = 'come-amis'; let amis = [];
 const propreAmi = (nom, s) => (nom = netNom(nom)) && s && Number.isInteger(s.score) && s.score > 0 && s.score < 1e7 && NIVEAUX.some(N => N.id === s.niveau) && Number.isFinite(s.date) && Math.abs(s.date) < 8e15 ? { ami: true, nom, score: s.score, niveau: s.niveau, date: s.date } : null;
 try { amis = (JSON.parse(lireCle(CLE_AMIS)) || []).map(q => propreAmi(q.nom, q)).filter(Boolean).slice(0, 12); } catch (e) { /* illisible */ }
-function noterAmi(nom, s) { nom = netNom(nom); if (!nom || memeNom(nom, 'Invité')) return; const q = propreAmi(nom, s); amis = [...(q ? [q] : []), ...amis.filter(a => !memeNom(a.nom, nom))].slice(0, 12); ecrireCle(CLE_AMIS, JSON.stringify(amis)); }
+function noterAmi(nom, s) { nom = netNom(nom); if (!nom || memeNom(nom, 'Invité') || amisServeur.some(q => memeNom(q.nom, nom))) return; const q = propreAmi(nom, s); amis = [...(q ? [q] : []), ...amis.filter(a => !memeNom(a.nom, nom))].slice(0, 12); ecrireCle(CLE_AMIS, JSON.stringify(amis)); }
+// meilleurs scores des autres comptes qui ont le même mot secret, venus du serveur ; gardés pour l'écran sans réseau
+const CLE_TABLEAU = 'come-tableau'; let amisServeur = [];
+try { amisServeur = (JSON.parse(lireCle(CLE_TABLEAU)) || []).map(q => propreAmi(q.nom, q)).filter(Boolean); } catch (e) { /* illisible */ }
+function poserTableau(l) { amisServeur = l.map(q => propreAmi(q.nom, q)).filter(Boolean).slice(0, 50); ecrireCle(CLE_TABLEAU, JSON.stringify(amisServeur)); if (amis.some(a => amisServeur.some(q => memeNom(q.nom, a.nom)))) { amis = amis.filter(a => !amisServeur.some(q => memeNom(q.nom, a.nom))); ecrireCle(CLE_AMIS, JSON.stringify(amis)); } }
 // d'abord le meilleur de chacun, puis les autres parties s'il reste de la place
 function classement() {
-  const vus = new Set(), tous = [...scores, ...amis].sort((a, b) => b.score - a.score), un = [], reste = []; for (const q of tous) { const n = nomScore(q); (vus.has(n) ? reste : un).push(q); vus.add(n); }
-  return [...un, ...reste].slice(0, 5).sort((a, b) => b.score - a.score);
+  const vus = new Set(), tous = [...scores, ...amis, ...amisServeur].sort((a, b) => b.score - a.score), un = [], reste = []; for (const q of tous) { const n = nomScore(q); (vus.has(n) ? reste : un).push(q); vus.add(n); }
+  return (un.length > 5 ? un.slice(0, 8) : [...un, ...reste].slice(0, 5)).sort((a, b) => b.score - a.score);
 }
 // noté à la fin de chaque niveau : une partie arrêtée en route compte, et ne prend qu'une ligne
 function noterScore() {
@@ -123,7 +127,7 @@ function noterScore() {
   const miens = [...scores.filter(q => q.id !== partie && deQui(q) === joueur), moi].sort((a, b) => b.score - a.score).slice(0, 5);
   scores = [...scores.filter(q => q.id !== partie && deQui(q) !== joueur), ...miens].sort((a, b) => b.score - a.score);
   try { localStorage.setItem(CLE, JSON.stringify(scores)); } catch (e) { /* idem */ }
-  Ligne.presenter();
+  Ligne.presenter(); Compte.marquer();
 }
 
 // partie en cours, gardée au début de chaque niveau : on peut fermer le jeu et reprendre
@@ -131,11 +135,11 @@ const CLE_SUITE = 'come-suite';
 let suite = null;
 function lireSuite() { suite = null; if (joueur) try { const q = JSON.parse(localStorage.getItem(cleDe(CLE_SUITE))); if (q && q.garde && q.bilan) { q.n = NIVEAUX.findIndex(N => N.id === (q.id || ['1-1', '1-2', '1-3', '2-1', '3-1', '4-1'][q.n])); if (q.n > 0) suite = q; } } catch (e) { /* idem */ } }
 lireSuite();
-function garderSuite(q) { suite = q; if (joueur) ecrireCle(cleDe(CLE_SUITE), q ? JSON.stringify(q) : null); }
+function garderSuite(q) { suite = q; if (joueur) { ecrireCle(cleDe(CLE_SUITE), q ? JSON.stringify(q) : null); Compte.marquer(); } }
 // recommencer rend le score et les ballons du début du niveau, pas ceux perdus depuis
 function recommencer() { toutLacher(); lancer(S.n, { ...(suite && suite.n === S.n ? suite.garde : {}), diff: S.diff, dur: S.dur }); }
 function arreter() { toutLacher(); taire(); S = G.nouvelle(); effets = []; bulle = null; dialogue = []; etat = 'titre'; }
-function reprendre() { heros = joueur === 'invite' && suite.heros === 'charlie' ? 'charlie' : persoDe(joueur); partie = suite.partie; bilan = { ...suite.bilan }; lancer(suite.n, { ...suite.garde, diff: progres.diff }); }
+function reprendre() { heros = persoDe(joueur); partie = suite.partie; bilan = { ...suite.bilan }; lancer(suite.n, { ...suite.garde, diff: progres.diff }); }
 
 // ---------- Répliques ----------
 const REPLIQUES = {
@@ -287,10 +291,10 @@ function zone(p) {
   return p.x < (b.tir.x + b.saut.x) / 2 ? 'tir' : 'saut';
 }
 function action(p) { // écrans titre, carte, pause et fin
-  if (etat === 'titre' && p && p.y < 262 && classement().length) etat = 'scores';
+  if (etat === 'titre' && p && p.y < 262 && classement().length) { etat = 'scores'; Compte.relancer(); }
   else if (etat === 'scores') etat = 'titre';
   else if (etat === 'titre' && p && p.y > 642 && suite) reprendre();
-  else if (etat === 'titre') { if (p && joueur === 'invite') heros = p.x < W / 2 + 52 ? 'come' : 'charlie'; if (!reglesVues()) { ouvrirRegles(true); return true; } SONS.toc(); aller('niveaux'); }
+  else if (etat === 'titre') { if (!reglesVues()) { ouvrirRegles(true); return true; } SONS.toc(); aller('niveaux'); }
   else if (etat === 'anniv') souffler(p);
   else if (['niveaux', 'gain', 'pochette', 'album', 'gestes'].includes(etat)) toucherEcran(p);
   else if (etat === 'recit') tournerPage(p);
@@ -332,7 +336,7 @@ addEventListener('keydown', e => {
   audio(); const k = TOUCHES[e.key], tir = e.key === 'x' || e.key === 'X';
   if (!k && !tir && !'pPrR'.includes(e.key)) return;
   e.preventDefault(); if (e.repeat) return;
-  if (etat === 'titre' && (k === 'g' || k === 'd')) { if (joueur === 'invite') heros = k === 'g' ? 'come' : 'charlie'; return; }
+  if (etat === 'titre' && (k === 'g' || k === 'd')) return;
   if ('rR'.includes(e.key)) { if (etat === 'jeu' || etat === 'pause') recommencer(); return; }
   if ('pP'.includes(e.key)) { if (etat === 'jeu' || etat === 'pause') etat = etat === 'jeu' ? 'pause' : 'jeu'; return; }
   if (action()) return;
@@ -594,21 +598,22 @@ function paroles(q) {
   ctx.beginPath(); ctx.moveTo(px - 11, y - 8); ctx.lineTo(px, y + 9); ctx.lineTo(px + 11, y - 8); ctx.fill(); ctx.stroke(); ctx.fillRect(px - 10, y - 13, 20, 7);
   ctx.fillStyle = ENCRE; ctx.textAlign = 'center'; ctx.fillText(q.texte, cx, y - 20);
 }
-const CARTES = () => joueur !== 'invite' ? [[heros, W / 2, 292, 340, 0.92]] : [['come', W / 2 - 130, 292, 340, 0.92], ['charlie', W / 2 + 190, 352, 250, 0.68]];
+const CARTES = () => [[heros, W / 2, 292, 340, 0.92]];
 function ecranTitre(now) {
-  fond('stade', 540 + Math.sin(now / 9000) * 200); voile(0.28); texte('CÔME', W / 2, 168 + Math.sin(now / 420) * 4, 160, JAUNE); texte('le roi du jongle', W / 2, 216, 34); const R1 = classement()[0]; if (R1) texte(`★ Record : ${R1.score} · voir les scores`, W / 2, 250, 25, JAUNE); if (joueur === 'invite') texte('Choisis ton joueur', W / 2 + 190, 332, 25, '#fff'); else if (joueur) { texte('Salut', W / 2 + 280, 420, 40, '#fff'); texte(JOUEURS[joueur] + ' !', W / 2 + 280, 468, 44, JAUNE, 'center', 200); }
-  for (const [n, x, y, l, k] of CARTES()) { const a = heros === n; ctx.fillStyle = a ? 'rgba(255,198,26,.94)' : 'rgba(18,38,63,.76)'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 6; ctx.beginPath(); ctx.roundRect(x - l / 2, y, l, 638 - y, 28); ctx.fill(); ctx.stroke(); pose(n, a ? 'victoire' : 'face', x, 578 - (a ? Math.abs(Math.sin(now / 260)) * 10 : 0), k); texte((PERSOS[joueur] ? JOUEURS[joueur] : n === 'come' ? 'Côme' : 'Charlie').toUpperCase(), x, 622, l > 300 ? 44 : 32, IVOIRE, 'center', l - 40); }
+  fond('stade', 540 + Math.sin(now / 9000) * 200); voile(0.28); texte('CÔME', W / 2, 168 + Math.sin(now / 420) * 4, 160, JAUNE); texte('le roi du jongle', W / 2, 216, 34); const R1 = classement()[0]; if (R1) texte(`★ Record : ${R1.score} · voir les scores`, W / 2, 250, 25, JAUNE); if (joueur) { texte('Salut', W / 2 + 280, 420, 40, '#fff'); texte(JOUEURS[joueur] + ' !', W / 2 + 280, 468, 44, JAUNE, 'center', 200); }
+  for (const [n, x, y, l, k] of CARTES()) { const a = heros === n; ctx.fillStyle = a ? 'rgba(255,198,26,.94)' : 'rgba(18,38,63,.76)'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 6; ctx.beginPath(); ctx.roundRect(x - l / 2, y, l, 638 - y, 28); ctx.fill(); ctx.stroke(); pose(n, a ? 'victoire' : 'face', x, 578 - (a ? Math.abs(Math.sin(now / 260)) * 10 : 0), k); texte((JOUEURS[joueur] || 'Côme').toUpperCase(), x, 622, l > 300 ? 44 : 32, IVOIRE, 'center', l - 40); }
   if (suite) { ctx.fillStyle = '#e8352f'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.beginPath(); ctx.roundRect(W / 2 - 300, 650, 600, 60, 30); ctx.fill(); ctx.stroke(); texte(`▶ Reprendre : ${NIVEAUX[suite.n].id} ${NIVEAUX[suite.n].nom}`, W / 2, 690, 28); }
   else texte(matchMedia('(pointer: coarse)').matches ? 'Touche ton joueur pour commencer' : 'Clavier : flèches, Espace, X pour tirer', W / 2, 690, 20);
 }
 function ecranScores() {
   fond('stade', 540); voile(0.5); texte('MEILLEURS SCORES', W / 2, 130, 72, JAUNE);
-  for (const [i, q] of classement().entries()) {
-    const y = 200 + i * 86, x = W / 2 - 400, moi = q.id === partie; ctx.fillStyle = moi ? 'rgba(255,198,26,.92)' : 'rgba(18,38,63,.78)'; ctx.beginPath(); ctx.roundRect(x, y, 800, 74, 20); ctx.fill();
+  const L = classement(), pas = L.length > 5 ? 57 : 86, d = L.length > 5 ? -13 : 0;
+  for (const [i, q] of L.entries()) {
+    const x = W / 2 - 400, moi = q.id === partie || !q.ami && L.length > 5 && deQui(q) === joueur; let y = (L.length > 5 ? 172 : 200) + i * pas; ctx.fillStyle = moi ? 'rgba(255,198,26,.92)' : 'rgba(18,38,63,.78)'; ctx.beginPath(); ctx.roundRect(x, y, 800, pas - (L.length > 5 ? 6 : 12), L.length > 5 ? 16 : 20); ctx.fill(); y += d;
     texte(i + 1, x + 44, y + 50, 38); texte(nomScore(q), x + 84, y + 49, 34, IVOIRE, 'left', 250); texte(q.score, x + 470, y + 50, 40, IVOIRE, 'right');
     texte(`niveau ${q.niveau}`, x + 510, y + 47, 24, IVOIRE, 'left'); texte(new Date(q.date).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }), x + 770, y + 47, 24, IVOIRE, 'right');
   }
-  texte('Touche pour revenir', W / 2, 682, 28);
+  if (Ligne.code.length < 8) texte('Avec votre mot secret (dans Tirs au but), les scores des autres arrivent ici', W / 2, 650, 22); texte('Touche pour revenir', W / 2, 690, 28);
 }
 function ecranCarte() { if (voyage()) { fond('route', 400 + (2.8 - carteT) * 170); voile(0.45); texte(PISTES[S.N.id], W / 2, 130, 40); } else { ctx.fillStyle = '#12142e'; ctx.fillRect(0, 0, W, H); } texte('NIVEAU ' + S.N.id, W / 2, 220, 74, JAUNE); texte(S.N.nom, W / 2, 290, 44); pose(heros, 'debout', W / 2 - 60, 500, 0.6); texte('× ' + S.c.tenus, W / 2 + 82, 450, 46); ballon(W / 2 + 20, 434, 24); texte(S.N.nouveau, W / 2, 590, 36, JAUNE); }
 function ecranFete(now) {
@@ -627,7 +632,7 @@ function boucle(now) {
     if (reste >= 1 / 120) { const k = commandes(); while (reste >= 1 / 120) { G.pas(S, 1 / 120, k); k.sautAppui = k.tirAppui = false; k.combo = null; reste -= 1 / 120; } }
     evenements(); if (S.fini && S.finT > 0.5) noterScore();
   }
-  ecranT += dt; if (etat === 'titre' && POSES && !panneauOuvert()) { if (joueur) auMenu(!debout.matches); else ouvrirJoueurs(); }
+  ecranT += dt; if (etat === 'titre' && POSES && !panneauOuvert() && !Compte.attend()) { if (!Compte.pret()) Compte.ouvrir(); else if (joueur) auMenu(!debout.matches); else ouvrirJoueurs(); }
   if (etat !== 'carte' || !debout.matches) carteT -= dt; if (etat === 'carte' && carteT <= 0) { etat = 'jeu'; reste = 0; }
   $('menu').classList.toggle('ouvert', etat === 'titre'); if (document.body.classList.toggle('accueil', etat === 'titre') !== enAccueil) { enAccueil = etat === 'titre'; $('tourne-aide').textContent = enAccueil ? '' : 'Tourne ton appareil pour continuer'; } $('pause').classList.toggle('ouvert', etat === 'pause'); $('son').classList.toggle('ouvert', etat === 'titre' || etat === 'pause'); ambiance();
   if (etat === 'titre') ecranTitre(now); else if (etat === 'scores') ecranScores(); else if (etat === 'carte') ecranCarte(); else if (etat === 'fete') ecranFete(now); else if (etat === 'recit') ecranRecit(dt, now); else if (etat === 'niveaux') ecranNiveaux(now); else if (etat === 'gain') ecranGain(now); else if (etat === 'pochette') ecranPochette(now); else if (etat === 'album') ecranAlbum(now); else if (etat === 'gestes') ecranGestes(); else if (etat === 'anniv') ecranAnniversaire(dt, now); else if (etat === 'tirs') ecranSeance(dt, now); else dessiner(dt);
@@ -655,45 +660,44 @@ function portrait(li, atlas, nom) {
 
 // ---------- Qui joue ? ----------
 function ouvrirJoueurs() {
-  const vieux = ancienAlbum(), n = vieux ? Album.possedees(vieux) : 0, e = vieux ? Album.total(vieux, NIVEAUX) : 0, s = (v, m) => `${v} ${m}${v > 1 ? 's' : ''}`;
-  $('joueurs-titre').textContent = vieux ? 'À qui est cet album ?' : 'Qui joue ?';
-  $('joueurs-aide').textContent = vieux ? `Il y a déjà une partie sur cet appareil : ${s(n, 'vignette')}, ${s(e, 'étoile')}. On la garde pour qui ?` : 'Chacun garde ses étoiles, ses gestes et son album.';
-  montrerCartes(); $('joueurs-choix').hidden = false; $('nouveau').hidden = true; $('joueur-nouveau').hidden = !!vieux || Object.keys(PERSOS).length >= JOUEURS_MAX;
-  $('joueur-invite').hidden = !!vieux; $('joueurs-retour').hidden = !joueur; for (const [j, atlas] of [['come', 'come'], ['charlie', 'charlie']]) portrait($('joueur-' + j), atlas, 'victoire');
-  for (const j in JOUEURS) $('joueur-' + j).setAttribute('aria-pressed', String(j === joueur)); $('joueurs').classList.add('ouvert'); $('joueurs').scrollTop = 0;
+  if (!Object.keys(PERSOS).length) { ouvrirNouveau(); return; }
+  $('joueurs-titre').textContent = 'Qui joue ?'; $('joueurs-aide').textContent = 'Chacun garde ses étoiles, ses gestes et son album.';
+  montrerCartes(); $('joueurs-choix').hidden = false; $('nouveau').hidden = true; $('joueur-nouveau').hidden = Object.keys(PERSOS).length >= JOUEURS_MAX; $('joueurs-retour').hidden = !joueur;
+  $('compte-changer').textContent = Compte.connecte() ? 'Changer de compte' : 'Se connecter avec Google'; $('compte-effacer').hidden = !Compte.connecte(); $('joueurs').classList.add('ouvert'); $('joueurs').scrollTop = 0;
 }
 // une carte par joueur ajouté, avant « Nouveau »
 function montrerCartes() {
   for (const b of document.querySelectorAll('.equipe [data-ajout]')) b.remove();
-  for (const id in PERSOS) { const b = document.createElement('button'), n = document.createElement('b'); b.type = 'button'; b.id = 'joueur-' + id; b.dataset.ajout = b.dataset.joueur = id; n.textContent = JOUEURS[id]; b.append(n); $('joueur-nouveau').before(b); portrait(b, PERSOS[id], 'victoire'); }
+  for (const id in PERSOS) { const b = document.createElement('button'), n = document.createElement('b'); b.type = 'button'; b.id = 'joueur-' + id; b.dataset.ajout = b.dataset.joueur = id; n.textContent = JOUEURS[id]; b.append(n); b.setAttribute('aria-pressed', String(id === joueur)); $('joueur-nouveau').before(b); portrait(b, PERSOS[id], 'victoire'); }
 }
 let persoNeuf = 'come';
 function ouvrirNouveau() {
-  $('joueurs-titre').textContent = 'Nouveau joueur'; $('joueurs-choix').hidden = true; $('nouveau').hidden = false; $('nom').value = ''; $('nom-aide').textContent = 'Ce nom sera dans les scores.'; montrerPerso('come'); $('joueurs').scrollTop = 0;
+  const premier = !Object.keys(PERSOS).length; $('joueurs-titre').textContent = premier ? 'Bienvenue ! Qui es-tu ?' : 'Nouveau joueur'; $('nouveau-retour').hidden = premier; $('joueurs').classList.add('ouvert'); $('joueurs-choix').hidden = true; $('nouveau').hidden = false; $('nom').value = ''; $('nom-aide').textContent = 'Ce nom sera dans les scores.'; montrerPerso('come'); $('joueurs').scrollTop = 0;
 }
 function montrerPerso(p) { persoNeuf = p; for (const q of ['come', 'charlie']) { portrait($('perso-' + q), q, 'victoire'); $('perso-' + q).setAttribute('aria-pressed', String(q === p)); } }
 function creerJoueur() {
   const nom = netNom($('nom').value); if (!/[\p{L}\p{N}]/u.test(nom)) { $('nom-aide').textContent = 'Écris d’abord ton nom.'; return; }
-  if (Object.values(JOUEURS).some(n => memeNom(n, nom))) { $('nom-aide').textContent = 'Ce nom est déjà pris sur cet appareil.'; return; }
-  const id = 'j' + Date.now().toString(36); JOUEURS[id] = nom; PERSOS[id] = persoNeuf; garderJoueurs(); $('nom').blur();
-  // l'invité qui donne son nom garde sa partie
-  if (joueur === 'invite') { for (const k of [CLE_PROGRES, CLE_SUITE]) ecrireCle(cleDe(k, id), lireCle(cleDe(k))); const ids = [partie, suite && suite.partie]; for (const q of scores) if (q.joueur === 'invite' && ids.includes(q.id)) { q.joueur = id; q.nom = nom; } ecrireCle(CLE, JSON.stringify(scores)); }
+  if (Object.values(JOUEURS).some(n => memeNom(n, nom))) { $('nom-aide').textContent = 'Ce nom est déjà pris.'; return; }
+  const id = idDe(nom); JOUEURS[id] = { come: 'Côme', charlie: 'Charlie' }[id] || nom; PERSOS[id] = persoNeuf; garderJoueurs(); Compte.marquer(id); $('nom').blur();
+  // il y avait un invité jusqu'à la v22 : le premier qui donne son nom garde sa partie
+  if (lireCle('come-joueur') === 'invite') { for (const k of [CLE_PROGRES, CLE_SUITE]) ecrireCle(cleDe(k, id), lireCle(cleDe(k, 'invite'))); viderInvite(); for (const q of scores) if (q.joueur === 'invite') { q.joueur = id; q.nom = nom; } ecrireCle(CLE, JSON.stringify(scores)); }
   choisirJoueur(id);
 }
 function viderInvite() { ecrireCle(cleDe(CLE_PROGRES, 'invite'), null); ecrireCle(cleDe(CLE_SUITE, 'invite'), null); }
 function choisirJoueur(j) {
   if (j !== joueur) {
-    if (joueur === 'invite' || j === 'invite') viderInvite();   // une partie d'invité ne sert qu'à un invité
-    joueur = j; ecrireCle('come-joueur', j); progres = lireProgres(cleDe(CLE_PROGRES)); lireSuite(); partie = 0; accueilPret = annivVu = false; heros = persoDe(j); montrerAlbum(); suivreJoueur();
+    joueur = j; ecrireCle('come-joueur', j); annivVu = false; rechargerJoueur(); suivreJoueur();
   }
   montrerJoueur(); $('joueurs').classList.remove('ouvert');
 }
-function montrerJoueur() { $('changer-nom').textContent = joueur ? JOUEURS[joueur] : ''; $('effacer').textContent = `Tout effacer pour ${joueur === 'invite' ? 'l’invité' : JOUEURS[joueur] || 'ce joueur'} : scores, étoiles, album`; }
-function effacerJoueur() {
-  for (const k of [CLE_PROGRES, CLE_SUITE]) { ecrireCle(cleDe(k), null); if (lireCle('come-range') === joueur) ecrireCle(k, null); }
-  scores = scores.filter(q => (q.joueur || q.heros) !== joueur); ecrireCle(CLE, JSON.stringify(scores)); ecrireCle('come-joueur', null); ecrireCle('come-regles', null);
-  if (PERSOS[joueur]) { delete PERSOS[joueur]; delete JOUEURS[joueur]; garderJoueurs(); }
+// l'avancement a changé dans la mémoire : un autre joueur, ou une version venue d'un autre appareil
+function rechargerJoueur() { progres = lireProgres(cleDe(CLE_PROGRES)); lireSuite(); partie = 0; accueilPret = false; heros = persoDe(joueur); montrerAlbum(); montrerJoueur(); }
+function montrerJoueur() { $('changer-nom').textContent = joueur ? JOUEURS[joueur] : ''; $('effacer').textContent = `Tout effacer pour ${JOUEURS[joueur] || 'ce joueur'} : scores, étoiles, album`; }
+function oublierJoueur(id) {
+  for (const k of [CLE_PROGRES, CLE_SUITE]) ecrireCle(cleDe(k, id), null); scores = scores.filter(q => deQui(q) !== id); ecrireCle(CLE, JSON.stringify(scores));
+  delete PERSOS[id]; delete JOUEURS[id]; garderJoueurs(); if (joueur === id) { joueur = null; suite = null; progres = Album.propre(null); ecrireCle('come-joueur', null); montrerJoueur(); }
 }
+function effacerJoueur() { Compte.retirer(joueur); oublierJoueur(joueur); ecrireCle('come-regles', null); }
 {
   const P = new URLSearchParams(location.search), force = P.get('installer'), tactile = matchMedia('(pointer: coarse)').matches;
   const ios = force ? force === 'ios' : /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -704,7 +708,7 @@ function effacerJoueur() {
   // le jeu bloque les gestes sur tout le document : menu et panneaux gardent les leurs
   for (const [id, f] of [['pause-reprendre', () => { etat = 'jeu'; }], ['pause-recommencer', recommencer], ['pause-niveaux', () => { arreter(); aller('niveaux'); }], ['pause-arreter', arreter]]) $(id).addEventListener('click', () => { $(id).blur(); audio(); if (etat === 'pause') f(); });
   montrerSon(); $('son').addEventListener('click', () => { $('son').blur(); audio(); reglerSon(); });
-  for (const q of [$('menu'), $('son'), $('regles'), $('installer'), $('joueurs')]) for (const n of ['pointerdown', 'pointermove', 'touchstart', 'touchmove', 'keydown', ...(q.id === 'joueurs' ? ['selectstart', 'contextmenu'] : [])]) q.addEventListener(n, e => e.stopPropagation());
+  for (const q of [$('menu'), $('son'), $('regles'), $('installer'), $('joueurs'), $('connexion')]) for (const n of ['pointerdown', 'pointermove', 'touchstart', 'touchmove', 'keydown', ...(q.id === 'joueurs' ? ['selectstart', 'contextmenu'] : [])]) q.addEventListener(n, e => e.stopPropagation());
   // Android et Chrome proposent une installation en une touche
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); invite = e; $('installer-android').hidden = false; $('installer-bouton').hidden = false; $('installer-etapes').hidden = true; });
   $('installer-bouton').addEventListener('click', async () => { if (!invite) return; invite.prompt(); const r = await invite.userChoice; invite = null; $('installer-bouton').hidden = true; if (r.outcome === 'accepted') $('installer').classList.remove('ouvert'); else $('installer-etapes').hidden = false; });
@@ -713,7 +717,7 @@ function effacerJoueur() {
   $('ouvrir-album').addEventListener('click', () => { $('ouvrir-album').blur(); audio(); aller('album'); });
   { const b = $('effacer'); let sur = 0; b.addEventListener('click', () => { if (!sur) { b.textContent = `Sûr ? Touche encore : ${JOUEURS[joueur]} perd tout`; sur = setTimeout(() => { sur = 0; montrerJoueur(); }, 5000); return; } clearTimeout(sur); effacerJoueur(); location.reload(); }); }
   montrerJoueur(); $('changer').addEventListener('click', () => { $('changer').blur(); audio(); if (POSES) ouvrirJoueurs(); }); $('joueurs-retour').addEventListener('click', () => $('joueurs').classList.remove('ouvert'));
-  document.querySelector('.equipe').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; audio(); SONS.toc(); const j = b.dataset.joueur; if (!j) ouvrirNouveau(); else if (ancienAlbum()) { rangerAncien(j); ouvrirJoueurs(); } else choisirJoueur(j); });
+  document.querySelector('.equipe').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; audio(); SONS.toc(); const j = b.dataset.joueur; if (!j) ouvrirNouveau(); else choisirJoueur(j); });
   for (const q of ['come', 'charlie']) $('perso-' + q).addEventListener('click', () => { audio(); SONS.toc(); montrerPerso(q); });
   $('nouveau-ok').addEventListener('click', () => { audio(); creerJoueur(); }); $('nom').addEventListener('keydown', e => { if (e.key === 'Enter') creerJoueur(); }); $('nouveau-retour').addEventListener('click', () => { $('nom').blur(); ouvrirJoueurs(); });
   $('ouvrir-regles').addEventListener('click', () => { $('ouvrir-regles').blur(); ouvrirRegles(false); });

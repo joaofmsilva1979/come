@@ -23,8 +23,25 @@ try {
   const e = await va(`${S}/entrer?vers=essai&d=${sha('z')}`), st = new URL(lieu(e)).searchParams.get('state'); verifie('annuler chez Google ramène au jeu', lieu(await va(`${S}/retour?error=access_denied&state=${encodeURIComponent(st)}`)).endsWith('#refus=annule'));
   verifie('on ne renvoie jamais vers une autre page', (await va(`${S}/entrer?vers=https://pirate.test&d=${sha('z')}`)).status === 400 && (await va(`${S}/entrer?vers=constructor&d=${sha('z')}`)).status === 400);
   verifie('un autre site est refusé', (await echange('a', 'b', 'https://pirate.test')).status === 403);
+  // joueurs, avancement et tableau commun
+  const poster = (c, jt, o, origin = O) => va(S + c, { method: 'POST', headers: { origin, authorization: 'Bearer ' + jt, 'content-type': 'application/json' }, body: typeof o === 'string' ? o : JSON.stringify(o) }), lire = async jt => (await (await va(S + '/joueurs', { headers: { origin: O, authorization: 'Bearer ' + jt } })).json()).joueurs;
+  const jr = (id, nom, base, score, plus = {}) => ({ id, nom, perso: 'come', base, etat: { progres: { ouvert: 3 }, suite: null, scores: score ? [{ id: 5, score, niveau: '1-2', date: 9 }] : [], date: 7 }, ...plus });
+  verifie('compte neuf : aucun joueur', (await lire(jeton)).length === 0); verifie('sans jeton valable, on ne lit ni n’écrit', (await poster('/joueur', jeton.slice(0, 64) + alea(), jr('come', 'Côme', 0, 9))).status === 401 && (await va(S + '/joueurs', { headers: { origin: O, authorization: 'Bearer ' + jeton.slice(0, 64) + alea() } })).status === 401);
+  const g1 = await poster('/joueur', jeton, jr('come', ' Côme <b>', 0, 900)); verifie('un joueur est gardé, nom nettoyé', g1.ok && (await g1.json()).rev === 1 && (await lire(j2))[0].nom === 'Côme b');
+  verifie('l’autre appareil retrouve son avancement', (await lire(j2))[0].etat.progres.ouvert === 3); verifie('l’autre compte ne voit rien', (await lire(j3)).length === 0);
+  const g2 = await poster('/joueur', j2, jr('come', 'Côme', 0, 1)); verifie('un appareil en retard n’écrase rien et reçoit la bonne version', g2.status === 409 && (await g2.json()).joueur.rev === 1 && (await lire(jeton))[0].etat.scores[0].score === 900);
+  verifie('puis il peut écrire par-dessus', (await poster('/joueur', j2, jr('come', 'Côme', 1, 950))).ok && (await lire(jeton))[0].rev === 2);
+  verifie('demandes tordues refusées', (await Promise.all(['null', '[]', 'x', jr('__proto__', 'A', 0), jr('come', '<>', 0), jr('jx', 'A', -1), { ...jr('jx', 'A', 0), etat: null }].map(o => poster('/joueur', jeton, o)))).every(r => r.status === 400) && (await poster('/joueur', jeton, 'x'.repeat(50000))).status === 413);
+  await poster('/joueur', jeton, { ...jr('jz', 'Triche', 0), etat: { progres: {}, scores: [{ id: 1, score: 1e12, niveau: '1-1', date: 1 }, { id: 1, score: 5, niveau: '<b>', date: 1 }] } }); verifie('scores impossibles écartés', (await lire(jeton)).find(q => q.id === 'jz').etat.scores.length === 0);
+  const T = sha('mot'), tab = async (jt, t = T) => (await (await poster('/tableau', jt, { table: t })).json()).lignes; await tab(jeton); await poster('/joueur', j3, jr('jx', 'Charlie', 0, 1200)); const l = await tab(j3);
+  verifie('tableau : chacun voit le nom et le score de l’autre', JSON.stringify(l.map(q => [q.nom, q.score, q.moi])) === '[["Charlie",1200,true],["Côme",950,false]]', JSON.stringify(l)); verifie('rien d’autre ne sort du compte', Object.keys(l[0]).sort().join() === 'date,moi,niveau,nom,score');
+  verifie('avec un autre mot secret, on ne voit personne', (await tab(j3, sha('autre'))).every(q => q.moi)); verifie('un autre site ne lit pas le tableau', (await poster('/tableau', j3, { table: T }, 'https://pirate.test')).status === 403);
+  await poster('/retirer', jeton, { id: 'jz' }); for (let i = 0; i < 9; i++) await poster('/joueur', j3, jr('jp' + i, 'P' + i, 0)); verifie('huit joueurs au plus par compte', (await lire(j3)).length === 8);
+  await poster('/retirer', j3, { id: 'jx' }); verifie('effacer un joueur retire sa ligne du tableau', !(await tab(jeton)).some(q => q.nom === 'Charlie') && !(await lire(j3)).some(q => q.id === 'jx')); await poster('/joueur', j3, jr('jx', 'Charlie', 0, 1300)).then(() => tab(j3));
+  { const y = alea(), h = await jusque(y), j4 = (await (await echange(entree(h.fin), y)).json()).jeton; await poster('/sortir', j4, {}); verifie('se déconnecter ne touche que cet appareil', (await moi(j4)).status === 401 && (await moi(jeton)).ok); }
   verifie('effacer déconnecte tous les appareils', (await va(S + '/effacer', { method: 'POST', headers: { origin: O, authorization: 'Bearer ' + jeton } })).ok && (await moi(j2)).status === 401 && (await moi(j3)).ok);
-  let bloque = 0; for (let i = 0; i < 70; i++) if ((await moi('abc')).status === 429) bloque++; verifie('les essais à la chaîne sont freinés', bloque > 0);
+  verifie('et le compte effacé quitte le tableau', !(await tab(j3)).some(q => q.nom === 'Côme'));
+  let bloque = 0; for (let i = 0; i < 130; i++) if ((await moi('abc')).status === 429) bloque++; verifie('les essais à la chaîne sont freinés', bloque > 0);
 } finally { g.close(); g.closeAllConnections(); }
 function b64(o) { return Buffer.from(JSON.stringify(o)).toString('base64url'); }
 console.log(rates ? rates + ' échec(s)' : 'Tout passe'); process.exit(rates ? 1 : 0);
