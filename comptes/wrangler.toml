@@ -17,6 +17,14 @@ class_name = "Compte"
 name = "FREIN"
 class_name = "Frein"
 
+[[durable_objects.bindings]]
+name = "TABLEAU"
+class_name = "Tableau"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Compte", "Frein"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Tableau"]

@@ -1,54 +1,222 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="robots" content="noindex">
-<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Essai connexion</title>
+<meta name="apple-mobile-web-app-title" content="Essai">
+<meta name="robots" content="noindex, nofollow">
+<title>Essai : Côme, le roi du jongle</title>
+<meta name="theme-color" content="#12263f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
 <style>
-body{margin:0;min-height:100vh;box-sizing:border-box;padding:max(28px,env(safe-area-inset-top)) 22px 28px;background:#0a58b5;color:#fff;font:600 19px/1.45 system-ui,-apple-system,sans-serif;text-align:center}
-h1{font-size:30px;margin:0 0 18px}
-#etat{font-size:24px;font-weight:800;padding:20px;border-radius:20px;background:#12263f;margin:0 auto 22px;max-width:440px}
-button{display:block;width:100%;max-width:440px;min-height:60px;margin:0 auto 14px;border:0;border-radius:30px;background:#fff;color:#12263f;font:800 20px system-ui,-apple-system,sans-serif}
-button.discret{background:none;color:#fff;text-decoration:underline;font-size:17px}
+html{min-height:calc(100% + env(safe-area-inset-top))}
+html,body{margin:0;height:100%;overflow:hidden;background:#12263f;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{position:absolute;display:block}
+#safe{position:absolute;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+body.seance #tourne{display:none!important}
+#tourne h1{margin:0;font-size:30px}
+#tourne img{border-radius:24px}
+#tourne #tourne-aventure{background:#ffc61a;color:#1d1026}
+#tourne #tourne-menu{background:#12263f}
+#tourne span:empty,body.accueil #tourne .partie,body:not(.accueil) #tourne .accueil{display:none}
+#sortie{display:none;position:fixed;inset:0;z-index:2;background:rgba(10,16,30,.6);align-items:center;justify-content:center;touch-action:none}
+#sortie.ouvert{display:flex}
+#sortie div{width:min(320px,80vw);padding:18px;border:3px solid #fff;border-radius:24px;background:#12263f;color:#fff;font:700 18px/1.3 system-ui,-apple-system,sans-serif;text-align:center}
+#sortie p{margin:0 0 4px}
+#sortie button{display:block;width:100%;min-height:56px;margin-top:12px;border:2px solid #fff;border-radius:28px;background:#e8352f;color:#fff;font:800 18px system-ui,-apple-system,sans-serif}
+#sortie #sortie-non{background:#ffc61a;color:#1d1026}
+#tourne button{width:min(300px,80vw);min-height:60px;padding:0 22px;border:2px solid #fff;border-radius:30px;background:#e8352f;color:#fff;font:800 18px system-ui,-apple-system,sans-serif}
+#tourne{flex-direction:column;gap:18px;display:none;position:absolute;inset:0;background:#12263f;color:#fff;font:700 24px system-ui;align-items:center;justify-content:center;text-align:center;padding:24px}
+@media (orientation:portrait) and (pointer:coarse){#tourne{display:flex}}
+#menu{display:none;position:fixed;inset:auto 0 0;z-index:1;justify-content:space-between;align-items:flex-end;pointer-events:none;padding:0 max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+#menu.ouvert{display:flex}
+#menu div{display:flex;flex-direction:column;gap:8px;width:126px}
+#menu button,#menu a{pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:46px;box-sizing:border-box;padding:4px 8px;border:2px solid #fff;border-radius:16px;background:rgba(18,38,63,.86);color:#fff;font:800 14px/1.2 system-ui,-apple-system,sans-serif;text-align:center;text-decoration:none;cursor:pointer}
+#menu #ouvrir-installer{background:#ffc61a;color:#1d1026}
+#menu small{font-weight:600;font-size:12px}
+#pause{display:none;position:fixed;z-index:1;top:47%;left:50%;transform:translateX(-50%);width:min(440px,60vw);grid-template-columns:1fr 1fr;gap:12px}
+#pause.ouvert{display:grid}
+#pause button{min-height:52px;padding:6px 10px;border:2px solid #fff;border-radius:18px;background:rgba(18,38,63,.94);color:#fff;font:800 16px/1.2 system-ui,-apple-system,sans-serif;cursor:pointer}
+#menu #ouvrir-album{min-height:62px;font-size:15px}
+#menu #ouvrir-album.cadeau{background:#ffc61a;color:#1d1026;animation:cadeau 1s infinite alternate}
+@keyframes cadeau{to{transform:scale(1.07)}}
+@media (prefers-reduced-motion:reduce){#menu #ouvrir-album.cadeau{animation:none}}
+@media (orientation:portrait) and (pointer:coarse){#menu #ouvrir-album{display:none}}
+#pause #pause-arreter{grid-column:1/-1}
+#pause #pause-reprendre{grid-column:1/-1;min-height:58px;background:#ffc61a;color:#1d1026;font-size:20px}
+@media (orientation:portrait) and (pointer:coarse){#pause.ouvert{display:none}}
+#son{display:none;position:fixed;z-index:1;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));min-height:46px;padding:0 14px;border:2px solid #fff;border-radius:23px;background:#12263f;color:#fff;font:800 14px system-ui,-apple-system,sans-serif;cursor:pointer}
+#son.ouvert{display:block}
+.panneau{display:none;position:fixed;inset:0;z-index:2;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;background:#0b57b4;color:#fff;font:600 17px/1.4 system-ui,-apple-system,sans-serif;text-align:center;padding:max(14px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));box-sizing:border-box}
+.panneau.ouvert{display:block}
+.panneau h1{font-size:26px;line-height:1.2;margin:4px 0 12px}
+.panneau p{margin:10px auto;max-width:640px}
+.panneau button{display:block;margin:12px auto 0;min-height:50px;padding:0 28px;border:0;border-radius:25px;background:#ffc61a;color:#1d1026;font:800 18px system-ui,-apple-system,sans-serif;cursor:pointer}
+.panneau .discret{background:none;color:#fff;text-decoration:underline;font-size:16px;margin-top:4px}
+.cartes{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:10px;max-width:940px;margin:0 auto;padding:0;list-style:none}
+.cartes li{display:flex;align-items:center;gap:12px;background:#fff;color:#1d1026;border-radius:16px;padding:8px 14px;text-align:left}
+.cartes canvas{position:static;flex:none;width:58px;height:66px}
+.cartes svg{flex:none;margin-left:auto}
+.cartes .n{flex:none;width:36px;height:36px;border-radius:50%;background:#1d1026;color:#ffc61a;display:grid;place-items:center;font-weight:900}
+.aide{font-size:15px}
+#regles-ok{position:sticky;bottom:0;box-shadow:0 0 0 4px #0b57b4}
+#installer .icone{width:48px;border-radius:12px}
+#installer .cartes{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+#installer h1{margin:2px 0 8px;font-size:24px}
+#installer p{margin:8px auto}
+#installer .qr{width:150px;border-radius:12px;background:#fff}
+#menu #ouvrir-tirs{background:#e8352f;font-size:15px;padding:4px 2px;min-height:62px}
+@media (orientation:portrait) and (pointer:coarse){#menu #ouvrir-tirs{display:none}}
+.choix{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.panneau .choix button{margin:0;min-width:130px;background:#12263f;color:#fff;border:3px solid #fff}
+.panneau .choix button[aria-pressed=true]{background:#ffc61a;color:#1d1026}
+.panneau .niveaux{margin-top:12px;gap:8px}
+.panneau .niveaux button{min-width:0;min-height:44px;padding:0 16px;font-size:16px}
+#tirs #tirs-ordi{background:#e8352f;color:#fff;min-height:68px;padding:0 34px;border-radius:34px;border:3px solid #fff;font-size:23px;margin-top:16px}
+#tirs button:disabled{background:none;color:#fff;border:2px solid #fff;opacity:.6}
+.duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:16px;max-width:900px;margin:0 auto;align-items:center}
+#connexion .icone{width:96px;border-radius:22px;margin-top:2vh}
+.panneau #connexion-google{display:flex;align-items:center;gap:12px;background:#fff;color:#1f1f1f;min-height:60px;border-radius:30px;font-size:20px}
+#connexion a{color:#fff}
+.panneau .compte{margin-top:14px}
+.panneau .compte button{background:none;border:0;min-width:0;padding:0 12px;font-size:15px}
+#tirs h1{margin:0}
+.equipe{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;max-width:720px;margin:0 auto}
+.panneau .equipe button{flex:0 1 calc(25% - 11px);min-width:140px;max-width:210px;overflow-wrap:anywhere;line-height:1.15;margin:0;padding:12px 4px;border:4px solid #fff;border-radius:24px;background:#12263f;color:#fff;font-size:22px}
+.panneau .equipe button[aria-pressed=true]{background:#ffc61a;color:#1d1026}
+.equipe canvas,.equipe .ballon{position:static;display:block;height:min(150px,34vh);width:auto;max-width:100%;margin:0 auto 6px;object-fit:contain}
+.panneau .persos button{min-width:0;flex:0 0 120px}
+.persos canvas{height:min(110px,26vh);margin:0 auto}
+.equipe .ballon{display:grid;place-items:center;font-size:64px}
+#tirs p{margin:6px auto}
+#ligne{border:2px solid rgba(255,255,255,.45);border-radius:18px;padding:10px 16px 16px}
+#ligne h2,#ligne h3{font-size:20px;margin:2px 0}
+#ligne label{display:block;font-size:15px}
+#mot,#nom{-webkit-user-select:text;user-select:text;touch-action:auto;box-sizing:border-box;flex:0 1 260px;min-width:0;width:100%;min-height:50px;border:3px solid #12263f;border-radius:14px;padding:0 12px;font:800 20px system-ui,-apple-system,sans-serif;text-align:center}
+.mot{display:flex;gap:10px;justify-content:center;margin-top:6px}
+.panneau .mot button{margin:0;padding:0 20px;background:#12263f;color:#fff}
+#defi{display:none;position:fixed;z-index:3;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(520px,86vw);box-sizing:border-box;background:#ffc61a;color:#1d1026;border:4px solid #fff;border-radius:22px;padding:12px 16px;text-align:center;font:800 19px/1.3 system-ui,-apple-system,sans-serif}
+#defi.ouvert{display:block}
+#defi span{display:block}
+#defi small{display:block;font-weight:600;font-size:14px}
+#defi button{min-height:50px;margin:10px 6px 0;padding:0 24px;border:0;border-radius:25px;background:#12263f;color:#fff;font:800 18px system-ui,-apple-system,sans-serif;cursor:pointer}
+#defi #defi-oui{background:#e8352f}
 [hidden]{display:none!important}
-ol{max-width:440px;margin:0 auto 22px;text-align:left}
 </style>
 </head>
-<body>
-<h1>Essai de connexion</h1>
-<div id="etat" role="status">Un instant…</div>
-<ol id="aide" hidden><li>Touche Partager, puis « Sur l’écran d’accueil ».</li><li>Ouvre la nouvelle icône « Essai ».</li><li>Fais l’essai depuis cette icône.</li></ol>
-<button id="google" type="button" hidden>Continuer avec Google</button>
-<button id="effacer" class="discret" type="button" hidden>Effacer cet essai</button>
-<p id="mode"></p>
-<script>
-'use strict';
-const SERVEUR = ['localhost', '127.0.0.1'].includes(location.hostname) ? 'http://localhost:8788' : 'https://come-comptes.joaofmsilva1979.workers.dev';
-const $ = id => document.getElementById(id), hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
-const installe = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
-const demander = (chemin, o = {}) => fetch(SERVEUR + chemin, { ...o, headers: { ...(o.headers || {}), ...(localStorage.getItem('come-essai-jeton') ? { authorization: 'Bearer ' + localStorage.getItem('come-essai-jeton') } : {}) } });
-function montrer(texte, connecte) { $('etat').textContent = texte; $('google').hidden = connecte; $('effacer').hidden = !connecte; }
-async function demarrer() {
-  $('mode').textContent = installe ? 'Ouvert depuis l’écran d’accueil ✅' : 'Ouvert dans le navigateur'; $('aide').hidden = installe;
-  const h = new URLSearchParams(location.hash.slice(1)), v = localStorage.getItem('come-essai-entree'); if (location.hash) history.replaceState(null, '', location.pathname);
-  if (h.get('refus')) { montrer(h.get('refus') === 'annule' ? 'Connexion annulée.' : 'Google n’a pas répondu comme prévu (' + h.get('refus').slice(0, 10) + ').', false); return; }
-  if (h.get('entree')) {
-    if (!v) { montrer('Revenu au mauvais endroit : la page s’est ouverte hors de l’icône.', false); return; }
-    localStorage.removeItem('come-essai-entree'); const r = await fetch(SERVEUR + '/echange', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ entree: h.get('entree'), v }) });
-    if (!r.ok) { montrer('Connexion refusée. Essaie encore une fois.', false); return; } localStorage.setItem('come-essai-jeton', (await r.json()).jeton);
-  }
-  if (!localStorage.getItem('come-essai-jeton')) { montrer('Pas encore connecté.', false); return; }
-  const r = await demander('/moi'); if (r.ok) montrer('✅ Connecté ! Compte n° ' + (await r.json()).compte, true); else { localStorage.removeItem('come-essai-jeton'); montrer('Pas encore connecté.', false); }
-}
-$('google').addEventListener('click', async () => { const v = hex(crypto.getRandomValues(new Uint8Array(32))); localStorage.setItem('come-essai-entree', v); location.href = SERVEUR + '/entrer?vers=essai&d=' + hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v))); });
-$('effacer').addEventListener('click', async () => { const r = await demander('/effacer', { method: 'POST' }).catch(() => null); if (r && r.ok) { localStorage.removeItem('come-essai-jeton'); montrer('Effacé. Pas connecté.', false); } else $('etat').textContent = 'Pas effacé : pas de réseau ?'; });
-addEventListener('pageshow', e => { if (e.persisted) demarrer(); });
-demarrer().catch(() => montrer('Pas de réseau, ou serveur pas encore ouvert.', false));
-</script>
+<body class="accueil">
+<div id="safe"></div>
+<canvas id="jeu" role="img" aria-label="Le jeu de Côme"></canvas>
+<div id="tourne"><img class="accueil" src="../icons/apple-touch-icon.png" alt="" width="110" height="110"><h1 class="accueil">Côme, le roi du jongle</h1>
+<button id="tourne-aventure" class="accueil" type="button">▶ L’aventure</button><button id="tourne-tirs" class="accueil" type="button">⚽ Tirs au but</button>
+<span id="tourne-aide" role="status"></span><button id="tourne-menu" class="partie" type="button">Menu principal</button></div>
+<nav id="menu" aria-label="Informations">
+<div><button id="ouvrir-tirs" type="button">⚽ Tirs au but<small id="tirs-petit">au doigt</small></button><button id="ouvrir-installer" type="button">Installer l’appli</button><button id="ouvrir-regles" type="button">Règles du jeu</button></div>
+<div><button id="changer" type="button">Changer de joueur<small id="changer-nom"></small></button><button id="ouvrir-album" type="button">Album<small></small></button><a href="confidentialite.html">Confidentialité<small id="version"></small></a></div>
+</nav>
+<div id="regles" class="panneau" role="dialog" aria-modal="true" aria-labelledby="regles-titre">
+<h1 id="regles-titre">Règles du jeu</h1>
+<ul class="cartes">
+<li data-pose="heros course1"><span><b>Cours</b> avec ◀ ▶ et <b>saute</b> avec SAUT.</span></li>
+<li data-pose="heros frappe"><span><b>TIR</b> envoie un ballon. C’est la seule façon d’éliminer un adversaire.</span></li>
+<li data-pose="heros jongleD"><span>Tu jongles avec <b>3 ballons au maximum</b>. Ramasse-les en chemin.</span></li>
+<li data-pose="heros decu"><span><b>Plus de ballon ?</b> Recule en chercher un. Il y en a aussi de cachés.</span></li>
+<li data-pose="heros touche"><span><b>Touché ?</b> Tu perds un ballon. Si tu n’en as plus, retour au drapeau.</span></li>
+<li data-pose="autres dwight_face"><span><b>Carton rouge</b> au ras du sol : saute par-dessus !</span></li>
+<li data-pose="heros tete"><span>Tape les <b>blocs dorés</b> avec la tête et cherche les passages secrets.</span></li>
+<li data-pose="autres mamie_bravo"><span><b>Mamie</b> t’offre un ballon. 25 médailles aussi.</span></li>
+<li data-pose="autres papa_saut"><span><b>Au but :</b> un ballon gardé = un tir. Tire quand le gardien saute !</span></li>
+<li data-pose="heros sommet"><span><b>Étoile multicolore :</b> attrape-la, c’est un moment fou !</span></li>
+<li data-pose="heros victoire"><span><b>Un seul but suffit</b> pour gagner. Ta partie est gardée à chaque niveau.</span></li>
+<li data-pose="heros elan"><span><b>Tirs au but :</b> glisse ton doigt vers le but. Vite, ça tire fort ; en courbe, ça tourne !</span></li>
+<li data-pose="heros tacle"><span><b>Petit pont :</b> touche deux fois vite ◀ ou ▶. Tu passes, l’adversaire reste sonné !</span></li>
+<li data-pose="heros retourne1"><span><b>Gestes secrets :</b> d’autres combinaisons de touches existent. À toi de les trouver !</span></li>
+<li data-pose="autres ronaldo_debout"><span><b>Chacun son geste :</b> il s’annonce, il attaque, puis il souffle. Tire à ce moment-là !</span></li>
+<li data-pose="heros debout"><span><b>Pause ❚❚ :</b> reprends, recommence, change de niveau ou reviens au menu.</span></li>
+</ul>
+<p id="regles-clavier" class="aide">Clavier : flèches pour courir, Espace pour sauter, X pour tirer, P pour la pause, R pour recommencer, M pour le son.</p>
+<button id="regles-ok" type="button">C’est parti !</button>
+<button id="effacer" class="discret" type="button">Tout effacer : scores, étoiles, album</button>
+</div>
+<div id="installer" class="panneau" role="dialog" aria-modal="true" aria-labelledby="installer-titre">
+<img class="icone" src="../icons/icon-192.png" alt="">
+<h1 id="installer-titre">Mets le jeu sur ton écran d’accueil</h1>
+<div id="installer-ios">
+<ol class="cartes">
+<li><span class="n">1</span><span>Dans ton navigateur, cherche le symbole <b>Partager</b></span><svg width="38" height="38" viewBox="0 0 40 40" fill="none" stroke="#0b6fe0" stroke-width="3" aria-hidden="true"><path d="M13 16H9v20h22V16h-4M20 4v20M13 11l7-7 7 7"/></svg></li>
+<li><span class="n">2</span><span>Descends et touche <b>Sur l’écran d’accueil</b></span><svg width="38" height="38" viewBox="0 0 40 40" fill="none" stroke="#0b6fe0" stroke-width="3" aria-hidden="true"><rect x="6" y="6" width="28" height="28" rx="7"/><path d="M20 13v14M13 20h14"/></svg></li>
+<li><span class="n">3</span><span>Touche <b>Ajouter</b>, puis ouvre le jeu avec son icône</span></li>
+</ol>
+<p class="aide">Safari, Chrome ou un autre : le symbole est près de l’adresse ou dans le menu <b>•••</b>.<br>Tu viens d’un message ? Ouvre d’abord le lien dans ton navigateur.</p>
+</div>
+<div id="installer-android">
+<button id="installer-bouton" type="button" hidden>Installer maintenant</button>
+<ol id="installer-etapes" class="cartes">
+<li><span class="n">1</span><span>Dans ton navigateur, cherche le menu <b>⋮</b> ou <b>≡</b></span></li>
+<li><span class="n">2</span><span>Choisis <b>Installer l’application</b> ou <b>Ajouter à l’écran d’accueil</b></span></li>
+<li><span class="n">3</span><span>Ouvre le jeu avec son icône</span></li>
+</ol>
+</div>
+<div id="installer-ordi">
+<p>Le jeu est fait pour les téléphones et les tablettes, iPhone ou Android. Scanne ce code avec l’appareil photo, puis suis les étapes.</p>
+<img class="qr" src="../icons/qr.png" alt="Code QR vers le jeu">
+</div>
+<p>Plein écran, sans barre du navigateur, et jouable sans internet.</p>
+<button id="installer-passer" class="discret" type="button">Continuer dans le navigateur</button>
+</div>
+<div id="connexion" class="panneau" role="dialog" aria-modal="true" aria-labelledby="connexion-titre">
+<img class="icone" src="../icons/icon-192.png" alt="">
+<h1 id="connexion-titre">Côme, le roi du jongle</h1>
+<p id="connexion-note" role="status"></p>
+<button id="connexion-google" type="button"><svg width="24" height="24" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.700 1.200 9.200 3.600l6.900-6.900C35.900 2.400 30.500 0 24 0 14.600 0 6.500 5.400 2.600 13.200l8 6.200C12.400 13.700 17.700 9.500 24 9.500z"/><path fill="#4285F4" d="M47 24.600c0-1.600-.200-3.100-.400-4.600H24v9h12.900c-.600 3-2.300 5.500-4.800 7.200l7.700 6C44.400 38 47 31.900 47 24.600z"/><path fill="#FBBC05" d="M10.500 28.600a14.500 14.500 0 0 1 0-9.200l-8-6.200a24 24 0 0 0 0 21.600l8-6.200z"/><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.700-6c-2.200 1.500-4.900 2.300-8.200 2.300-6.300 0-11.600-4.200-13.500-9.900l-8 6.200C6.500 42.600 14.600 48 24 48z"/></svg>Continuer avec Google</button>
+<button id="connexion-sans" class="discret" type="button" hidden>Jouer sans se connecter pour l’instant</button>
+<p class="aide">Le jeu ne reçoit ni ton adresse, ni ton vrai nom, ni ta photo. <a href="confidentialite.html">Confidentialité</a></p>
+</div>
+<div id="joueurs" class="panneau" role="dialog" aria-modal="true" aria-labelledby="joueurs-titre">
+<h1 id="joueurs-titre">Qui joue ?</h1>
+<div id="joueurs-choix"><div class="equipe"><button id="joueur-nouveau" type="button"><span class="ballon" aria-hidden="true">＋</span><b>Nouveau</b></button></div>
+<p id="joueurs-aide"></p>
+<button id="joueurs-retour" class="discret" type="button">Retour</button>
+<div class="choix compte"><button id="compte-changer" class="discret" type="button">Changer de compte</button><button id="compte-effacer" class="discret" type="button">Effacer le compte</button></div></div>
+<div id="nouveau" hidden><label for="nom">Ton prénom ou ton surnom</label>
+<div class="mot"><input id="nom" type="text" maxlength="18" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="done"><button id="nouveau-ok" type="button">C’est moi !</button></div>
+<p id="nom-aide" role="status"></p>
+<p>Ton personnage</p>
+<div class="equipe persos"><button id="perso-come" type="button" aria-label="Le personnage de Côme"></button><button id="perso-charlie" type="button" aria-label="Le personnage de Charlie"></button></div>
+<button id="nouveau-retour" class="discret" type="button">Retour</button></div>
+</div>
+<div id="tirs" class="panneau" role="dialog" aria-modal="true" aria-labelledby="tirs-titre">
+<h1 id="tirs-titre">Tirs au but</h1>
+<div class="duo"><div><div id="contre-qui"><p>Tu joues contre qui ?</p>
+<div class="choix"><button id="contre-come" type="button">Côme</button><button id="contre-charlie" type="button">Charlie</button></div></div>
+<div class="choix niveaux"><button id="niv-facile" type="button">Facile</button><button id="niv-normal" type="button">Normal</button><button id="niv-pro" type="button">Pro</button></div>
+<button id="tirs-ordi" type="button"></button></div>
+<div id="ligne"><h2>En ligne, chez toi et chez lui</h2>
+<label for="mot">Votre mot secret</label>
+<div class="mot"><input id="mot" type="text" maxlength="30" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"><button id="mot-ok" type="button">OK</button></div>
+<p id="ligne-etat" role="status"></p>
+<button id="tirs-defi" type="button"></button></div>
+<p id="ligne-bientot">Bientôt : Côme et Charlie pourront se défier en ligne.</p></div>
+<button id="tirs-fermer" type="button">Menu principal</button>
+</div>
+<div id="sortie" role="dialog" aria-modal="true" aria-label="Quitter la séance"><div><p id="sortie-texte"></p><button id="sortie-non" type="button">▶ Continuer</button><button id="sortie-oui" type="button">Menu principal</button></div></div>
+<div id="defi" role="alertdialog" aria-labelledby="defi-texte"><span id="defi-texte"></span><small id="defi-niveau">Ton niveau recommencera à son début.</small><button id="defi-oui" type="button">J’accepte !</button><button id="defi-non" type="button">Plus tard</button></div>
+<nav id="pause" aria-label="Pause">
+<button id="pause-reprendre" type="button">▶ Reprendre</button>
+<button id="pause-recommencer" type="button">Recommencer le niveau</button>
+<button id="pause-niveaux" type="button">Changer de niveau</button>
+<button id="pause-arreter" type="button">Menu principal</button>
+</nav>
+<button id="son" type="button"></button>
+<script src="logique.js"></script>
+<script src="album.js"></script>
+<script src="compte.js"></script>
+<script src="jeu.js"></script>
+<script src="tirs.js"></script>
+<script src="seance.js"></script>
 </body>
 </html>
