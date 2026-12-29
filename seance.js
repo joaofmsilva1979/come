@@ -299,7 +299,7 @@ function montrerLigne(note = '') {
   for (const n in R.NIVEAUX) clic('niv-' + n, () => { niveau = n; try { localStorage.setItem('come-tirs-niveau', n); } catch (e) { /* idem */ } montrerLigne(); });
   clic('tirs-ordi', () => { if (Ligne.attend) Ligne.envoyer({ t: 'annule' }); Ligne.attend = false; ouvrirSeance(Ligne.moi, false); });
   clic('tirs-defi', () => { Ligne.attend = !Ligne.attend; Ligne.envoyer({ t: Ligne.attend ? 'defi' : 'annule', regle: REGLE }); montrerLigne(); });
-  clic('mot-ok', () => { Ligne.code = plat($('mot').value); $('mot').value = Ligne.code; Ligne.double = false; Ligne.voulu = true; garder(); Ligne.connecter(); });
+  clic('mot-ok', () => { Ligne.code = plat($('mot').value); $('mot').value = Ligne.code; Ligne.double = false; Ligne.voulu = true; garder(); Ligne.connecter(); poserTableau([]); Compte.relancer(); });
   $('mot').addEventListener('keydown', e => { if (e.key === 'Enter') $('mot-ok').click(); });
   clic('defi-oui', () => { $('defi').classList.remove('ouvert'); accepter(); }); clic('defi-non', () => { $('defi').classList.remove('ouvert'); Ligne.envoyer({ t: 'non' }); });
   for (const q of [$('tirs'), $('defi')]) for (const n of ['pointerdown', 'pointermove', 'touchstart', 'touchmove', 'keydown', 'selectstart', 'contextmenu']) q.addEventListener(n, e => e.stopPropagation());
@@ -315,3 +315,4 @@ function montrerLigne(note = '') {
   suivreJoueur = () => { if (Ligne.attend) Ligne.envoyer({ t: 'annule' }); Ligne.attend = Ligne.double = Ligne.voulu = false; Ligne.moi = titulaire() ? joueur : 'charlie'; garder(); Ligne.connecter(); };
   if (titulaire()) Ligne.moi = joueur; montrerLigne(); Ligne.connecter();
 }
+Compte.demarrer();

@@ -1,6 +1,6 @@
 // Réseau d'abord : une mise à jour arrive tout de suite ; le cache ne sert que hors connexion.
 // À chaque publication : monter le numéro, sinon l'appli installée ne se recharge pas.
-const CACHE = 'come-v22';
+const CACHE = 'come-v24';
 const FICHIERS = [
   "./",
   "./index.html",
@@ -8,6 +8,7 @@ const FICHIERS = [
   "./logique.js",
   "./jeu.js",
   "./album.js",
+  "./compte.js",
   "./tirs.js",
   "./seance.js",
   "./manifest.webmanifest",

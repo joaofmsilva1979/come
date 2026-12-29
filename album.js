@@ -60,26 +60,22 @@ if (typeof module !== 'undefined') module.exports = Album;
 
 // ---------- Écrans (navigateur seulement ; jeu.js fournit le dessin) ----------
 const CLE_PROGRES = 'come-progres';
-const JOUEURS = { come: 'Côme', charlie: 'Charlie', invite: 'Invité' }, PERSOS = {}, CLE_JOUEURS = 'come-joueurs', JOUEURS_MAX = 8, lireCle = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, ecrireCle = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* stockage refusé */ } };
+const JOUEURS = {}, PERSOS = {}, CLE_JOUEURS = 'come-joueurs', JOUEURS_MAX = 8, lireCle = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, ecrireCle = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* stockage refusé */ } };
 // v16, v18, v20, puis v22 : tout le monde repart de zéro, une seule fois par numéro ; son et mot secret restent
 if (typeof localStorage !== 'undefined' && lireCle('come-remise') !== '22') { try { for (const k of Object.keys(localStorage)) if (/^come-(scores|amis|joueurs?|range|regles|suite|progres)(:|$)/.test(k)) localStorage.removeItem(k); } catch (e) { /* stockage refusé */ } ecrireCle('come-remise', '22'); }
-// joueurs ajoutés sur l'appareil : un nom et un personnage
+// joueurs du compte : un nom et un personnage ; « come » et « charlie » gardent leur place aux tirs au but
 const netNom = s => String(s ?? '').normalize('NFC').replace(/[^\p{L}\p{N} .'’-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 18).trim(), memeNom = (a, b) => [a, b].map(s => s.normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase()).reduce((x, y) => x === y);
-const persoDe = j => PERSOS[j] || (j === 'charlie' ? 'charlie' : 'come');
+const persoDe = j => PERSOS[j] || (j === 'charlie' ? 'charlie' : 'come'), idDe = nom => memeNom(nom, 'Côme') ? 'come' : memeNom(nom, 'Charlie') ? 'charlie' : 'j' + Date.now().toString(36);
 function garderJoueurs() { ecrireCle(CLE_JOUEURS, JSON.stringify(Object.keys(PERSOS).map(id => ({ id, nom: JOUEURS[id], perso: PERSOS[id] })))); }
-if (typeof localStorage !== 'undefined') try { for (const q of JSON.parse(lireCle(CLE_JOUEURS)) || []) if (/^j[a-z0-9]+$/.test(q.id) && netNom(q.nom)) { JOUEURS[q.id] = netNom(q.nom); PERSOS[q.id] = q.perso === 'charlie' ? 'charlie' : 'come'; } } catch (e) { /* illisible */ }
+if (typeof localStorage !== 'undefined') try { for (const q of JSON.parse(lireCle(CLE_JOUEURS)) || []) if (/^(come|charlie|j[a-z0-9]{1,20})$/.test(q.id) && netNom(q.nom)) { JOUEURS[q.id] = netNom(q.nom); PERSOS[q.id] = q.perso === 'charlie' ? 'charlie' : 'come'; } } catch (e) { /* illisible */ }
+// jusqu'à la v22, Côme et Charlie étaient là d'office : on garde ceux qui ont joué
+if (typeof localStorage !== 'undefined') for (const [j, nom] of [['come', 'Côme'], ['charlie', 'Charlie']]) if (!PERSOS[j] && (lireCle('come-joueur') === j || lireCle(CLE_PROGRES + ':' + j))) { JOUEURS[j] = nom; PERSOS[j] = j; garderJoueurs(); }
 // chacun a son album et sa partie en cours ; null = on ne sait pas encore qui joue
 let joueur = typeof localStorage !== 'undefined' && JOUEURS[lireCle('come-joueur')] ? lireCle('come-joueur') : null;
 const cleDe = (k, j = joueur) => k + ':' + j;
 function lireProgres(k) { try { return Album.propre(JSON.parse(lireCle(k))); } catch (e) { return Album.propre(null); } }   // illisible : on repart de zéro
 let progres = typeof localStorage !== 'undefined' && joueur ? lireProgres(cleDe(CLE_PROGRES)) : Album.propre(null);
-function garderProgres() { if (joueur) ecrireCle(cleDe(CLE_PROGRES), JSON.stringify(progres)); montrerAlbum(); }
-// avant la v19 il n'y avait qu'un album par appareil : on demande une fois à qui il est, et l'original reste en copie
-function ancienAlbum() {
-  if (lireCle('come-range') !== null) return null; const p = lireProgres(CLE_PROGRES), s = lireCle('come-suite');
-  if (s || p.ouvert || p.cadeau || p.poch > 1 || p.gestes.length || Album.possedees(p) || Object.keys(p.niv).length) return p; ecrireCle('come-range', ''); return null;
-}
-function rangerAncien(j) { for (const k of [CLE_PROGRES, 'come-suite']) { const v = lireCle(k); if (v !== null) ecrireCle(cleDe(k, j), v); } ecrireCle('come-range', j); }
+function garderProgres() { if (joueur) { ecrireCle(cleDe(CLE_PROGRES), JSON.stringify(progres)); Compte.marquer(); } montrerAlbum(); }
 let zones = [], ecranT = 0, gain = null, pochette = null, zoom = null, fete = null, etoileVue = null;
 function aller(e) { etat = e; ecranT = 0; zones = []; zoom = null; }
 function toucherEcran(p) {
