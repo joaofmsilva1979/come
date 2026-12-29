@@ -60,45 +60,70 @@ export default {
     const j = (req.headers.get('authorization') || '').match(/^Bearer ([0-9a-f]{64})([0-9a-f]{64})$/); if (!j) return json({ erreur: 'refusé' }, 401);
     const compte = env.COMPTE.get(env.COMPTE.idFromName(j[1])), cle = await empreinte(j[2]);
     if (u.pathname === '/moi' && req.method === 'GET') return await compte.connait(cle) ? json({ ok: true, compte: j[1].slice(0, 6) }) : json({ erreur: 'refusé' }, 401);
-    if (u.pathname === '/effacer' && req.method === 'POST') { const l = await compte.tables(cle); if (!l) return json({ erreur: 'refusé' }, 401); for (const t of l) await env.TABLEAU.get(env.TABLEAU.idFromName(t)).publier(j[1], []); await compte.effacer(cle); return json({ ok: true }); }
+    if (u.pathname === '/effacer' && req.method === 'POST') return await compte.effacer(cle, j[1]) ? json({ ok: true }) : json({ erreur: 'refusé' }, 401);
     if (u.pathname === '/joueurs' && req.method === 'GET') { const l = await compte.lire(cle); return l ? json({ joueurs: l }) : json({ erreur: 'refusé' }, 401); }
     if (req.method !== 'POST' || !['/joueur', '/retirer', '/tableau', '/sortir'].includes(u.pathname)) return json({ erreur: 'introuvable' }, 404);
     if (!await compte.connait(cle)) return json({ erreur: 'refusé' }, 401);
     if (Number(req.headers.get('content-length')) > TAILLE) return json({ erreur: 'trop long' }, 413);
     let q; try { const s = await req.text(); if (s.length > TAILLE) return json({ erreur: 'trop long' }, 413); q = JSON.parse(s); } catch { q = null; } if (!objet(q)) return json({ erreur: 'demande refusée' }, 400);
-    const publier = async (t, l) => env.TABLEAU.get(env.TABLEAU.idFromName(t)).publier(j[1], l);
-    if (u.pathname === '/sortir') { await compte.sortir(cle); return json({ ok: true }); }
-    if (u.pathname === '/joueur') { const n = netJoueur(q); if (!n) return json({ erreur: 'demande refusée' }, 400); const r = await compte.garder(n); return json(r, r.rev ? 200 : 409); }
-    if (u.pathname === '/retirer') { if (!ID.test(q.id)) return json({ erreur: 'demande refusée' }, 400); const { tables, lignes } = await compte.retirer(q.id); for (const t of tables) await publier(t, lignes); return json({ ok: true }); }
+    if (u.pathname === '/sortir') { await compte.sortir(cle, j[1]); return json({ ok: true }); }
+    if (u.pathname === '/joueur') { const n = netJoueur(q); if (!n) return json({ erreur: 'demande refusée' }, 400); const r = await compte.garder(cle, n); return r ? json(r, r.rev ? 200 : 409) : json({ erreur: 'refusé' }, 401); }
+    if (u.pathname === '/retirer') { if (!ID.test(q.id)) return json({ erreur: 'demande refusée' }, 400); return await compte.retirer(cle, j[1], q.id) ? json({ ok: true }) : json({ erreur: 'refusé' }, 401); }
     // le nom et les points viennent du compte lui-même : personne n'écrit la ligne d'un autre
-    if (!HEX.test(q.table || '')) return json({ erreur: 'demande refusée' }, 400);
-    const t = await sceau(env.SEL, 'tableau:' + q.table), { lignes, quitte } = await compte.rejoindre(t); for (const v of quitte) await publier(v, []); return json({ lignes: await publier(t, lignes) });
+    if (q.table !== null && !HEX.test(q.table || '')) return json({ erreur: 'demande refusée' }, 400);
+    const r = await compte.rejoindre(cle, j[1], q.table && await sceau(env.SEL, 'tableau:' + q.table)); return r ? json(r, r.trop ? 429 : 200) : json({ erreur: 'refusé' }, 401);
   },
 };
 
 // Un compte. Les codes ne sont gardés que sous forme d'empreintes : lire le stockage ne permet pas d'entrer.
+const MOTS_JOUR = 10;   // mots secrets nouveaux par compte et par jour : une famille se trompe, un curieux ne devine pas
 export class Compte extends DurableObject {
+  // Une écriture à la fois, tableau compris, et la clé est vérifiée au moment d'écrire : rien ne peut reparaître après un effacement.
+  file = Promise.resolve();
+  tour(f) { const p = this.file.then(f); this.file = p.catch(() => {}); return p; }
+  avec(cle, f) { return this.tour(async () => await this.connait(cle) ? f() : null); }
   async preparer(ticket, d) { await this.ctx.storage.put('ticket', { ticket, d, fin: Date.now() + 120000 }); await this.ctx.storage.setAlarm(Date.now() + 125000); }
   async entrer(ticket, d, cle) {
-    const t = await this.ctx.storage.get('ticket'); if (!t || t.ticket !== ticket) return false;
-    await this.ctx.storage.delete('ticket'); if (t.fin < Date.now() || t.d !== d) return false;   // une seule fois, et seulement pour l'appareil qui l'a demandé
-    await this.ctx.storage.put('cles', [...(await this.ctx.storage.get('cles') || []), cle].slice(-10)); return true;
+    return this.tour(async () => {
+      const t = await this.ctx.storage.get('ticket'); if (!t || t.ticket !== ticket) return false;
+      await this.ctx.storage.delete('ticket'); if (t.fin < Date.now() || t.d !== d) return false;   // une seule fois, et seulement pour l'appareil qui l'a demandé
+      await this.ctx.storage.put('cles', [...(await this.ctx.storage.get('cles') || []), cle].slice(-10)); return true;
+    });
   }
   async connait(cle) { return (await this.ctx.storage.get('cles') || []).includes(cle); }
-  async sortir(cle) { await this.ctx.storage.put('cles', (await this.ctx.storage.get('cles') || []).filter(k => k !== cle)); }
   async joueurs() { return [...(await this.ctx.storage.list({ prefix: 'j:' })).values()]; }
-  async lire(cle) { return await this.connait(cle) ? this.joueurs() : null; }
+  async lire(cle) { return this.avec(cle, () => this.joueurs()); }
   // un appareil n'écrase que la version qu'il a vue ; sinon il reçoit l'autre et décide
-  async garder(q) {
-    const l = await this.joueurs(), la = l.find(x => x.id === q.id); if ((la ? la.rev : 0) !== q.base) return { joueur: la || null };
-    if (!la && l.length >= 8) return { plein: true }; const { base, ...n } = q; await this.ctx.storage.put('j:' + q.id, { ...n, rev: base + 1 }); return { rev: base + 1 };
+  async garder(cle, q) {
+    return this.avec(cle, async () => {
+      const l = await this.joueurs(), la = l.find(x => x.id === q.id); if ((la ? la.rev : 0) !== q.base) return { joueur: la || null };
+      if (!la && l.length >= 8) return { plein: true }; const { base, ...n } = q; await this.ctx.storage.put('j:' + q.id, { ...n, rev: base + 1 }); return { rev: base + 1 };
+    });
   }
   async lignes() { return (await this.joueurs()).map(q => { const m = [...q.etat.scores].sort((a, b) => b.score - a.score)[0]; return m && { nom: q.nom, score: m.score, niveau: m.niveau, date: m.date }; }).filter(Boolean); }
-  async retirer(id) { await this.ctx.storage.delete('j:' + id); return { tables: await this.ctx.storage.get('tables') || [], lignes: await this.lignes() }; }
-  async rejoindre(t) { const l = [t, ...(await this.ctx.storage.get('tables') || []).filter(x => x !== t)]; await this.ctx.storage.put('tables', l.slice(0, 3)); return { lignes: await this.lignes(), quitte: l.slice(3) }; }
-  async tables(cle) { return await this.connait(cle) ? await this.ctx.storage.get('tables') || [] : null; }
-  async effacer(cle) { if (!await this.connait(cle)) return false; await this.ctx.storage.deleteAll(); return true; }
-  async alarm() { await this.ctx.storage.delete('ticket'); }
+  // mots : le tableau de chaque appareil connecté. Le compte quitte un tableau quand plus aucun de ses appareils n'a ce mot.
+  async mots() { const m = await this.ctx.storage.get('mots') || {}, cles = await this.ctx.storage.get('cles') || []; return { avant: new Set(Object.values(m)), m: Object.fromEntries(Object.entries(m).filter(([c]) => cles.includes(c))) }; }
+  publier(id, t, lignes) { return this.env.TABLEAU.get(this.env.TABLEAU.idFromName(t)).publier(id, lignes); }
+  async quitter(id, avant, m) { for (const t of avant) if (!Object.values(m).includes(t)) await this.publier(id, t, []); await this.ctx.storage.put('mots', m); }
+  async retirer(cle, id, joueur) { return this.avec(cle, async () => { await this.ctx.storage.delete('j:' + joueur); const l = await this.lignes(); for (const t of (await this.mots()).avant) await this.publier(id, t, l); return true; }); }
+  async rejoindre(cle, id, t) {
+    return this.avec(cle, async () => {
+      const { avant, m } = await this.mots();
+      if (t && !avant.has(t)) { const e = await this.ctx.storage.get('essais'), n = e && e.fin > Date.now() ? e : { n: 0, fin: Date.now() + 864e5 }; if (n.n >= MOTS_JOUR) return { trop: true }; await this.ctx.storage.put('essais', { ...n, n: n.n + 1 }); }
+      if (t) m[cle] = t; else delete m[cle]; await this.quitter(id, avant, m); return { lignes: t ? await this.publier(id, t, await this.lignes()) : [] };
+    });
+  }
+  async sortir(cle, id) { return this.avec(cle, async () => { const { avant, m } = await this.mots(); delete m[cle]; await this.quitter(id, avant, m); await this.ctx.storage.put('cles', (await this.ctx.storage.get('cles')).filter(k => k !== cle)); return true; }); }
+  // les tableaux d'abord : si l'un ne répond pas, le compte est encore là et l'on peut recommencer
+  async effacer(cle, id) {
+    return this.avec(cle, async () => {
+      for (const t of (await this.mots()).avant) await this.publier(id, t, []);
+      const e = await this.ctx.storage.get('essais'); await this.ctx.storage.deleteAll();
+      if (e && e.fin > Date.now()) { await this.ctx.storage.put('essais', e); await this.ctx.storage.setAlarm(e.fin); }   // sinon, effacer remettrait les essais de mots à zéro
+      return true;
+    });
+  }
+  async alarm() { await this.ctx.storage.delete('ticket'); const e = await this.ctx.storage.get('essais'); if (e && e.fin > Date.now()) await this.ctx.storage.setAlarm(e.fin); else await this.ctx.storage.delete('essais'); }
 }
 
 // Un tableau par mot secret : les meilleurs scores de chaque compte qui connaît le mot

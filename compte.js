@@ -62,9 +62,9 @@ const Compte = (() => {
     await lireTableau(); return bien;
   }
   async function lireTableau() {
-    if (Ligne.code.length < 8) { poserTableau([]); return; }
+    if (Ligne.code.length < 8) { poserTableau([]); if (lireCle('come-au-tableau') && (await demander('/tableau', { table: null })).ok) ecrireCle('come-au-tableau', null); return; }   // mot retiré : on quitte aussi le tableau
     // l'empreinte lente du mot, brouillée une fois de plus : ce serveur ne connaît ni le mot ni la salle de défi
-    const code = Ligne.code, r = await demander('/tableau', { table: hex(await sha(new Uint8Array([...new Uint8Array(await empreinte(code)), 116]))) }); if (r.ok && code === Ligne.code) poserTableau((await r.json()).lignes.filter(q => !q.moi));
+    ecrireCle('come-au-tableau', '1'); const code = Ligne.code, r = await demander('/tableau', { table: hex(await sha(new Uint8Array([...new Uint8Array(await empreinte(code)), 116]))) }); if (r.ok && code === Ligne.code) poserTableau((await r.json()).lignes.filter(q => !q.moi));
   }
   async function synchroniser() {
     if (!jeton || enCours) return; enCours = true; voulu = false; let bien = false;
@@ -75,7 +75,7 @@ const Compte = (() => {
   const relancer = () => { voulu = true; prochain = 0; }; addEventListener('online', relancer); document.addEventListener('visibilitychange', () => { if (!document.hidden) relancer(); });
 
   // ---------- Connexion ----------
-  function ouvrir() { montrer(); $('connexion').classList.add('ouvert'); }
+  function ouvrir() { montrer(); $('joueurs').classList.remove('ouvert'); $('connexion').classList.add('ouvert'); }
   function montrer() { $('connexion-note').textContent = note || 'Ton nom, tes étoiles et ton album te suivent sur tous tes appareils.'; $('connexion-sans').hidden = !secours; $('connexion-google').disabled = false; }
   function echec(t) { note = t; secours = true; montrer(); }
   async function entrer() {
@@ -92,12 +92,16 @@ const Compte = (() => {
     const neuf = (await r.json()).jeton, id = neuf.slice(0, 64); if (lireCle('come-compte-id') && lireCle('come-compte-id') !== id) { vider(); for (const j of Object.keys(PERSOS)) oublierJoueur(j); synchro = {}; retires = []; }   // un autre compte : ses joueurs remplacent ceux d'avant
     jeton = neuf; note = ''; secours = false; ecrireCle('come-compte', jeton); ecrireCle('come-compte-id', id);
   }
-  function vider() { try { for (const k of Object.keys(localStorage)) if (/^come-(scores|amis|joueurs?|range|suite|progres|synchro|retires|tableau|compte|compte-id|entree)(:|$)/.test(k)) localStorage.removeItem(k); } catch (e) { /* stockage refusé */ } }
+  function vider() { try { for (const k of Object.keys(localStorage)) if (/^come-(scores|amis|joueurs?|range|suite|progres|synchro|retires|tableau|au-tableau|compte|compte-id|entree)(:|$)/.test(k)) localStorage.removeItem(k); } catch (e) { /* stockage refusé */ } }
   async function sortir(sur) {
     if (!jeton) { sans = false; ouvrir(); return ''; } if (Object.values(synchro).some(q => q.sale) || retires.length) { await synchroniser(); if (!sur && (Object.values(synchro).some(q => q.sale) || retires.length)) return 'Pas encore sauvegardé : touche encore pour changer quand même'; }
     try { await demander('/sortir', {}); } catch (e) { /* l'appareil oublie sa clé de toute façon */ } vider(); location.reload(); return '';
   }
-  async function effacer() { try { const r = await demander('/effacer', {}); if (!r.ok && r.status !== 401) throw 0; } catch (e) { return 'Pas effacé : il faut du réseau'; } vider(); location.reload(); return ''; }
+  async function effacer() {
+    while (enCours) await new Promise(f => setTimeout(f, 100)); enCours = true;   // aucune synchronisation pendant l'effacement
+    try { const r = await demander('/effacer', {}); if (r.ok) { vider(); location.reload(); return ''; } enCours = false; if (r.status === 401) { perdu(); note = 'Rien n’est effacé : reconnecte-toi, puis recommence.'; ouvrir(); return ''; } } catch (e) { /* pas de réseau */ }
+    enCours = false; return 'Pas effacé : il faut du réseau';
+  }
   async function demarrer() {
     const h = new URLSearchParams(location.hash.slice(1)); occupe = !!jeton; if (h.get('entree') || h.get('refus')) { history.replaceState(null, '', location.pathname + location.search); occupe = true; await revenir(h); }
     const bouton = (id, f) => { let sur = 0; const texte0 = $(id).textContent; $(id).addEventListener('click', async () => { $(id).blur(); const t = await f(sur); if (t) { $(id).textContent = t; clearTimeout(sur); sur = setTimeout(() => { sur = 0; $(id).textContent = texte0; }, 6000); } }); };
