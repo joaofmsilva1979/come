@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, readdirSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
+const cles = x => PAGE.endsWith('/essai/') ? x.replaceAll("'come-", "'essai-").replaceAll('/^come-', '/^essai-') : x;   // l'essai a ses propres clés
 const pause = ms => new Promise(f => setTimeout(f, ms)), PORT = process.env.PORT || 9351, PAGE = process.env.PAGE || 'http://localhost:8710/', dossier = process.argv[2] || mkdtempSync(join(tmpdir(), 'vues-')); mkdirSync(dossier, { recursive: true });
 const racine = join(homedir(), 'Library/Caches/ms-playwright'), base = join(racine, readdirSync(racine).filter(d => d.startsWith('chromium_headless_shell-')).sort().at(-1)), sous = join(base, readdirSync(base).find(d => d.startsWith('chrome')));
 const exe = join(sous, readdirSync(sous).find(f => /^(chrome-)?headless[-_]shell$/.test(f))), profil = mkdtempSync(join(tmpdir(), 'come-')), [L, Ha] = (process.env.TAILLE || '844x390').split('x').map(Number);
@@ -13,7 +14,7 @@ try {
   const ws = new WebSocket(cible.webSocketDebuggerUrl); await new Promise((ok, ko) => { ws.onopen = ok; ws.onerror = ko; });
   let id = 0; const attente = new Map(), erreurs = []; ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id) attente.get(m.id)(m.result); if (m.method === 'Runtime.exceptionThrown') erreurs.push(m.params.exceptionDetails.exception?.description?.slice(0, 200)); };
   const env = (method, params = {}) => new Promise((f, ko) => { attente.set(++id, f); setTimeout(() => ko(Error('sans réponse : ' + method)), 12000).unref(); ws.send(JSON.stringify({ id, method, params })); });
-  const js = async t => { const r = await env('Runtime.evaluate', { awaitPromise: true, returnByValue: true, expression: t }); if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || 'js'); return r.result.value; };
+  const js = async t => { const r = await env('Runtime.evaluate', { awaitPromise: true, returnByValue: true, expression: cles(t) }); if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || 'js'); return r.result.value; };
   const image = async nom => writeFileSync(join(dossier, nom + '.png'), Buffer.from((await env('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
   const doigt = async (type, pts) => env('Input.dispatchTouchEvent', { type, touchPoints: pts });
   // coordonnées du jeu (720 de haut) vers l'écran

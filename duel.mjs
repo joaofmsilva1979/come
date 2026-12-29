@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
+const cles = x => PAGE.endsWith('/essai/') ? x.replaceAll("'come-", "'essai-").replaceAll('/^come-', '/^essai-') : x;   // l'essai a ses propres clés
 const pause = ms => new Promise(f => setTimeout(f, ms)), N = +process.argv[2] || 3, IMAGES = process.argv[3];
 const racine = join(homedir(), 'Library/Caches/ms-playwright'), base = join(racine, readdirSync(racine).filter(d => d.startsWith('chromium_headless_shell-')).sort().at(-1)), sous = join(base, readdirSync(base).find(d => d.startsWith('chrome'))), exe = join(sous, readdirSync(sous).find(f => /^(chrome-)?headless[-_]shell$/.test(f)));
 const PAGE = process.env.PAGE || 'http://localhost:8710/', SERVEUR = process.env.SERVEUR || 'ws://localhost:8787', MOT = 'essai' + Math.random().toString(36).slice(2, 10); let rates = 0;
@@ -14,7 +15,7 @@ async function ouvrir(qui, port, taille = '844,390') {
   let cible; for (let i = 0; i < 40 && !cible; i++) { await pause(250); cible = await fetch(`http://127.0.0.1:${port}/json`).then(r => r.json()).then(l => l.find(t => t.type === 'page')).catch(() => null); }
   const ws = new WebSocket(cible.webSocketDebuggerUrl); await new Promise(ok => { ws.onopen = ok; });
   let id = 0; const attente = new Map(), erreurs = []; ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id) attente.get(m.id)(m.result); if (m.method === 'Runtime.exceptionThrown') erreurs.push(m.params.exceptionDetails.exception?.description?.slice(0, 200)); };
-  const env = (method, params = {}) => new Promise(f => { attente.set(++id, f); ws.send(JSON.stringify({ id, method, params })); }), js = async x => { const r = await env('Runtime.evaluate', { expression: x, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) erreurs.push(r.exceptionDetails.exception?.description); return r.result?.value; };
+  const env = (method, params = {}) => new Promise(f => { attente.set(++id, f); ws.send(JSON.stringify({ id, method, params })); }), js = async x => { const r = await env('Runtime.evaluate', { expression: cles(x), awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) erreurs.push(r.exceptionDetails.exception?.description); return r.result?.value; };
   await env('Runtime.enable'); await env('Page.enable'); await env('Network.enable'); await env('Page.navigate', { url: PAGE + '?installer=ordi&serveur=' + SERVEUR }); await pause(3000);
   await js(`$('installer').classList.remove('ouvert'); $('connexion-sans').click(); ouvrirNouveau(); ${qui === 'charlie' && NOM ? `$('nom').value = '${NOM}'; $('nouveau-ok').click(); scores = [{ id: 5, heros: 'come', joueur, nom: '${NOM}', score: 1234, niveau: '1-2', date: Date.now() }];` : `$('nom').value = '${qui}'; $('perso-${qui}').click(); $('nouveau-ok').click();`} $('mot').value='${MOT}'; $('mot-ok').click();
     { const normal = avancerSeance; avancerSeance = dt => { for (let i = 0; i < 3 && D; i++) normal(dt); }; }   // temps accéléré trois fois : l'essai tient en une minute

@@ -6,7 +6,8 @@ import { randomBytes } from 'node:crypto';
 import { mkdtempSync, readdirSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
-const pause = ms => new Promise(f => setTimeout(f, ms)), IMAGES = process.argv[2], PAGE = 'http://localhost:8710/', PORT = +process.env.PORT || 9361; if (IMAGES) mkdirSync(IMAGES, { recursive: true });
+const cles = x => PAGE.endsWith('/essai/') ? x.replaceAll("'come-", "'essai-").replaceAll('/^come-', '/^essai-') : x;   // l'essai a ses propres clés
+const pause = ms => new Promise(f => setTimeout(f, ms)), IMAGES = process.argv[2], PAGE = process.env.PAGE || 'http://localhost:8710/', PORT = +process.env.PORT || 9361; if (IMAGES) mkdirSync(IMAGES, { recursive: true });
 const racine = join(homedir(), 'Library/Caches/ms-playwright'), base = join(racine, readdirSync(racine).filter(d => d.startsWith('chromium_headless_shell-')).sort().at(-1)), sous = join(base, readdirSync(base).find(d => d.startsWith('chrome'))), exe = join(sous, readdirSync(sous).find(f => /^(chrome-)?headless[-_]shell$/.test(f)));
 let rates = 0; const verifie = (nom, ok, info = '') => { console.log((ok ? 'OK    ' : 'RATÉ  ') + nom + (ok || !info ? '' : ' · ' + info)); if (!ok) rates++; };
 const serie = randomBytes(6).toString('hex'), codes = new Map(); let qui = 'a', refuse = false;
@@ -19,7 +20,7 @@ async function ouvrir(nom, port) {
   let cible; for (let i = 0; i < 60 && !cible; i++) { await pause(250); cible = await fetch(`http://127.0.0.1:${port}/json`).then(r => r.json()).then(l => l.find(t => t.type === 'page')).catch(() => null); }
   const ws = new WebSocket(cible.webSocketDebuggerUrl); await new Promise(ok => { ws.onopen = ok; }); let id = 0; const attente = new Map(), erreurs = [];
   ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id) attente.get(m.id)(m.result); if (m.method === 'Runtime.exceptionThrown') erreurs.push(m.params.exceptionDetails.exception?.description?.slice(0, 200)); };
-  const env = (method, params = {}) => new Promise(f => { attente.set(++id, f); ws.send(JSON.stringify({ id, method, params })); }), js = async x => { const r = await env('Runtime.evaluate', { expression: x, awaitPromise: true, returnByValue: true }); if (r?.exceptionDetails) return 'ERREUR ' + r.exceptionDetails.exception?.description; return r?.result?.value; };
+  const env = (method, params = {}) => new Promise(f => { attente.set(++id, f); ws.send(JSON.stringify({ id, method, params })); }), js = async x => { const r = await env('Runtime.evaluate', { expression: cles(x), awaitPromise: true, returnByValue: true }); if (r?.exceptionDetails) return 'ERREUR ' + r.exceptionDetails.exception?.description; return r?.result?.value; };
   await env('Runtime.enable'); await env('Page.enable'); await env('Network.enable'); await env('Page.navigate', { url: PAGE });
   const quand = async (x, s = 12) => { for (let i = 0; i < s * 10; i++) { if (await js(x) === true) return true; await pause(100); } return false; };
   const b = { nom, env, js, quand, erreurs, reseau: oui => env('Network.emulateNetworkConditions', { offline: !oui, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }), relire: async () => { await env('Page.reload'); await pause(1200); await quand(`typeof Compte !== 'undefined' && !Compte.attend()`); },
