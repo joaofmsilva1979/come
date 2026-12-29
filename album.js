@@ -61,8 +61,8 @@ if (typeof module !== 'undefined') module.exports = Album;
 // ---------- Écrans (navigateur seulement ; jeu.js fournit le dessin) ----------
 const CLE_PROGRES = 'come-progres';
 const JOUEURS = { come: 'Côme', charlie: 'Charlie', invite: 'Invité' }, PERSOS = {}, CLE_JOUEURS = 'come-joueurs', JOUEURS_MAX = 8, lireCle = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, ecrireCle = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* stockage refusé */ } };
-// v16, v18, puis v20 : tout le monde repart de zéro, une seule fois par numéro
-if (typeof localStorage !== 'undefined' && lireCle('come-remise') !== '20') { ecrireCle('come-remise', '20'); for (const k of ['come-scores', 'come-joueur', 'come-range', ...['', ':come', ':charlie', ':invite'].flatMap(j => ['come-suite' + j, CLE_PROGRES + j])]) ecrireCle(k, null); }
+// v16, v18, v20, puis v22 : tout le monde repart de zéro, une seule fois par numéro ; son et mot secret restent
+if (typeof localStorage !== 'undefined' && lireCle('come-remise') !== '22') { try { for (const k of Object.keys(localStorage)) if (/^come-(scores|amis|joueurs?|range|regles|suite|progres)(:|$)/.test(k)) localStorage.removeItem(k); } catch (e) { /* stockage refusé */ } ecrireCle('come-remise', '22'); }
 // joueurs ajoutés sur l'appareil : un nom et un personnage
 const netNom = s => String(s ?? '').normalize('NFC').replace(/[^\p{L}\p{N} .'’-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 18).trim(), memeNom = (a, b) => [a, b].map(s => s.normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase()).reduce((x, y) => x === y);
 const persoDe = j => PERSOS[j] || (j === 'charlie' ? 'charlie' : 'come');
