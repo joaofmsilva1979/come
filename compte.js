@@ -4,7 +4,7 @@ const Compte = (() => {
   const SERVEUR = ['localhost', '127.0.0.1'].includes(location.hostname) ? 'http://localhost:8788' : 'https://come-comptes.joaofmsilva1979.workers.dev';
   const lis = (k, d) => { try { return JSON.parse(lireCle(k)) ?? d; } catch (e) { return d; } }, hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''), sha = b => crypto.subtle.digest('SHA-256', b);
   let jeton = lireCle('come-compte'), synchro = lis('come-synchro', {}), retires = lis('come-retires', []);   // synchro[joueur] = { rev : version vue sur le serveur, sale : à envoyer, date }
-  let sans = false, occupe = false, enCours = false, prochain = 0, voulu = false, note = '', secours = false;
+  let sans = false, occupe = false, enCours = false, prochain = 0, voulu = false, note = '';
   const noter = () => { ecrireCle('come-synchro', JSON.stringify(synchro)); ecrireCle('come-retires', JSON.stringify(retires)); }, libre = () => etat === 'titre' || etat === 'scores';
   async function demander(chemin, corps) {
     const c = new AbortController(), t = setTimeout(() => c.abort(), 10000), h = jeton ? { authorization: 'Bearer ' + jeton } : {};
@@ -76,9 +76,9 @@ const Compte = (() => {
 
   // ---------- Connexion ----------
   function ouvrir() { montrer(); $('joueurs').classList.remove('ouvert'); $('connexion').classList.add('ouvert'); }
-  function montrer() { $('connexion-note').textContent = note || 'Ton nom, tes étoiles et ton album te suivent sur tous tes appareils.'; $('connexion-sans').hidden = !secours; $('connexion-google').disabled = false; }
-  function echec(t) { note = t; secours = true; montrer(); }
-  // Google arrête chez lui une personne non inscrite, sans la renvoyer ici : une connexion commencée et jamais finie ouvre donc la sortie de secours
+  function montrer() { $('connexion-note').textContent = note || 'Avec Google, ton nom, tes étoiles et ton album te suivent sur tous tes appareils. Ce n’est pas obligatoire.'; $('connexion-google').disabled = false; }
+  function echec(t) { note = t; montrer(); }
+  // Google arrête chez lui une personne non inscrite, sans la renvoyer ici : au retour, on explique qu'une connexion commencée n'est pas finie
   const PASFINI = 'La connexion n’est pas allée au bout. Réessaie, ou joue sans te connecter.';
   async function entrer() {
     $('connexion-google').disabled = true; $('connexion-note').textContent = 'Un instant…';
@@ -93,7 +93,7 @@ const Compte = (() => {
     if (h.get('refus')) { echec(h.get('refus') === 'annule' ? 'Connexion annulée.' : 'Google n’a pas répondu comme prévu. Réessaie.'); return; } if (!v) { echec('Rouvre le jeu avec son icône, puis reconnecte-toi.'); return; }
     let r; try { r = await demander('/echange', { entree, v }); } catch (e) { echec('Le réseau a coupé. Réessaie.'); return; } if (!r.ok) { echec('Connexion refusée. Réessaie.'); return; }
     const neuf = (await r.json()).jeton, id = neuf.slice(0, 64); if (lireCle('come-compte-id') && lireCle('come-compte-id') !== id) { vider(); for (const j of Object.keys(PERSOS)) oublierJoueur(j); synchro = {}; retires = []; }   // un autre compte : ses joueurs remplacent ceux d'avant
-    jeton = neuf; note = ''; secours = false; ecrireCle('come-compte', jeton); ecrireCle('come-compte-id', id);
+    jeton = neuf; note = ''; ecrireCle('come-sans', null); ecrireCle('come-compte', jeton); ecrireCle('come-compte-id', id);
   }
   function vider() { try { for (const k of Object.keys(localStorage)) if (/^come-(scores|amis|joueurs?|range|suite|progres|synchro|retires|tableau|au-tableau|compte|compte-id|entree)(:|$)/.test(k)) localStorage.removeItem(k); } catch (e) { /* stockage refusé */ } }
   async function sortir(sur) {
@@ -108,10 +108,11 @@ const Compte = (() => {
   async function demarrer() {
     const h = new URLSearchParams(location.hash.slice(1)); occupe = !!jeton; if (h.get('entree') || h.get('refus')) { history.replaceState(null, '', location.pathname + location.search); occupe = true; await revenir(h); }
     const bouton = (id, f) => { let sur = 0; const texte0 = $(id).textContent; $(id).addEventListener('click', async () => { $(id).blur(); const t = await f(sur); if (t) { $(id).textContent = t; clearTimeout(sur); sur = setTimeout(() => { sur = 0; $(id).textContent = texte0; }, 6000); } }); };
-    $('connexion-google').addEventListener('click', () => { audio(); entrer(); }); $('connexion-sans').addEventListener('click', () => { audio(); sans = true; $('connexion').classList.remove('ouvert'); });
+    $('connexion-google').addEventListener('click', () => { audio(); entrer(); }); $('connexion-sans').addEventListener('click', () => { audio(); sans = true; note = ''; ecrireCle('come-sans', '1'); ecrireCle('come-entree', null); $('connexion').classList.remove('ouvert'); });
     bouton('compte-changer', sortir); bouton('compte-effacer', sur => sur ? effacer() : 'Sûr ? Touche encore : tous les joueurs du compte sont effacés');
     addEventListener('pageshow', e => { if (e.persisted) { if (!jeton && lireCle('come-entree')) echec(PASFINI); else montrer(); } });   // retour arrière depuis la page de Google
-    if (!jeton) { if (!note && lireCle('come-entree')) echec(PASFINI); occupe = false; return; } setTimeout(() => { occupe = false; }, 3500); synchroniser();
+    if (!jeton) { if (!note && lireCle('come-entree')) echec(PASFINI); sans = !note && lireCle('come-sans') === '1'; occupe = false; return; }   // choix gardé : on ne redemande pas à chaque ouverture
+    setTimeout(() => { occupe = false; }, 3500); synchroniser();
   }
   return { demarrer, marquer, ouvrir, relancer, pret: () => !!jeton || sans, attend: () => occupe, connecte: () => !!jeton, retirer(id) { if (synchro[id]?.rev) retires.push(id); delete synchro[id]; noter(); } };
 })();
