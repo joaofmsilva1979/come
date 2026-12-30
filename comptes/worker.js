@@ -78,7 +78,7 @@ export default {
 // Un compte. Les codes ne sont gardés que sous forme d'empreintes : lire le stockage ne permet pas d'entrer.
 const MOTS_JOUR = 10;   // mots secrets nouveaux par compte et par jour : une famille se trompe, un curieux ne devine pas
 // Remise à zéro générale : changer ce numéro vide chaque compte et chaque tableau d'avant, à sa prochaine ouverture. Les appareils se reconnectent.
-const REMISE = 25;
+const REMISE = 28;
 const vider = ctx => ctx.blockConcurrencyWhile(async () => { if (await ctx.storage.get('remise') !== REMISE && (await ctx.storage.list({ limit: 1 })).size) await ctx.storage.deleteAll(); });
 export class Compte extends DurableObject {
   constructor(ctx, env) { super(ctx, env); vider(ctx); }
