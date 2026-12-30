@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = 28;   // même numéro que le cache de sw.js, vérifié par tests.js
+const VERSION = 29;   // même numéro que le cache de sw.js, vérifié par tests.js
 const { TILE, ROWS, SOL, COLS, BMAX, T, NIVEAUX } = G;
 let H = 720; const ENCRE = '#1d1026', IVOIRE = '#fff6e0', JAUNE = '#ffc61a', BLEU = '#0b6fe0';
 const cv = document.getElementById('jeu'), ctx = cv.getContext('2d');
@@ -708,7 +708,7 @@ function effacerJoueur() { Compte.retirer(joueur); oublierJoueur(joueur); ecrire
   // le jeu bloque les gestes sur tout le document : menu et panneaux gardent les leurs
   for (const [id, f] of [['pause-reprendre', () => { etat = 'jeu'; }], ['pause-recommencer', recommencer], ['pause-niveaux', () => { arreter(); aller('niveaux'); }], ['pause-arreter', arreter]]) $(id).addEventListener('click', () => { $(id).blur(); audio(); if (etat === 'pause') f(); });
   montrerSon(); $('son').addEventListener('click', () => { $('son').blur(); audio(); reglerSon(); });
-  for (const q of [$('menu'), $('son'), $('regles'), $('installer'), $('joueurs'), $('connexion')]) for (const n of ['pointerdown', 'pointermove', 'touchstart', 'touchmove', 'keydown', ...(q.id === 'joueurs' ? ['selectstart', 'contextmenu'] : [])]) q.addEventListener(n, e => e.stopPropagation());
+  for (const q of [$('menu'), $('son'), $('pause'), $('regles'), $('installer'), $('joueurs'), $('connexion')]) for (const n of ['pointerdown', 'pointermove', 'touchstart', 'touchmove', 'keydown', ...(q.id === 'joueurs' ? ['selectstart', 'contextmenu'] : [])]) q.addEventListener(n, e => e.stopPropagation());
   // Android et Chrome proposent une installation en une touche
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); invite = e; $('installer-android').hidden = false; $('installer-bouton').hidden = false; $('installer-etapes').hidden = true; });
   $('installer-bouton').addEventListener('click', async () => { if (!invite) return; invite.prompt(); const r = await invite.userChoice; invite = null; $('installer-bouton').hidden = true; if (r.outcome === 'accepted') $('installer').classList.remove('ouvert'); else $('installer-etapes').hidden = false; });
