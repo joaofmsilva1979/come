@@ -1,8 +1,8 @@
 'use strict';
 // Ce qui donne envie de revenir : étoiles, pochettes, album, ballons. Rien ne s'achète, rien ne se perd.
 const Album = (() => {
-  const NOMS_DIFF = ['Facile', 'Moyen', 'Difficile'], PAR_POCHETTE = 2, MEDAILLES = 100, ECHANGE = 5;
-  // [identifiant, nom, phrase, atlas ou décor, pose] ; brillante = plus rare
+  const NOMS_DIFF = ['Facile', 'Moyen', 'Difficile'], MEDAILLES = 100, ECHANGE = 5;
+  // [identifiant, nom, phrase, atlas ou décor, pose] ; brillante = jamais dans une pochette, elle se mérite
   const VIGNETTES = [
     ['come', 'Côme', 'Le roi du jongle', 'come', 'jongleTete'], ['charlie', 'Charlie', 'Toujours là pour une passe', 'charlie', 'frappe'], ['papa', 'Papa', 'Né prêt, dit-il', 'autres', 'papa_pret'], ['maman', 'Maman', 'Arrête tout, même les bêtises', 'autres', 'maman_pret'], ['mamie', 'Mamie', 'Toujours une bouteille d’eau', 'autres', 'mamie_eau'],
     ['jim', 'Jim', 'Spécialiste du tacle', 'autres', 'jim_face'], ['michael', 'Michael', 'Court d’abord, réfléchit après', 'autres', 'michael_face'], ['simon', 'Simon', 'Glisse mieux qu’il ne court', 'autres', 'simon_face'], ['chino', 'Chino', 'Un taureau en crampons', 'autres', 'chino_face'], ['wick', 'John Wick', 'Recule… pour mieux foncer', 'autres', 'wick_face'],
@@ -11,7 +11,7 @@ const Album = (() => {
     ['madrid', 'Madrid', 'Attention aux gants géants', 'madrid'], ['hante', 'Le stade hanté', 'Ne leur tourne pas le dos', 'hante'], ['ciel', 'Les nuages', 'Tout en haut', 'ciel'], ['lisbonne', 'Lisbonne', 'Là où tout se joue', 'lisbonne'],
     ['b-come', 'Le retourné', 'Il l’a vraiment fait', 'come', 'retourne1'], ['b-charlie', 'La victoire', 'Et la danse qui va avec', 'charlie', 'victoire'], ['b-papa', 'Papa s’envole', 'La photo qu’il montre à tout le monde', 'autres', 'papa_plongeG'], ['b-maman', 'Maman décolle', 'Aucune balle ne passe', 'autres', 'maman_saut'], ['b-mamie', 'Le bisou', 'Devant tout le stade', 'autres', 'mamie_bisou'], ['b-or', 'Le Ballon d’Or', 'Enfin à la maison', 'or'],
   ].map(([id, nom, mot, src, pose]) => ({ id, nom, mot, src, pose, brillante: id.startsWith('b-') }));
-  const BALLONS = [[0, 'Classique', '#fff'], [6, 'De feu', '#ff8a3d'], [12, 'De glace', '#8fe3ff'], [20, 'Arc-en-ciel', 'arc'], [30, 'En or', '#ffc61a']];
+  const BALLONS = [[0, 'Classique', '#fff'], [8, 'De feu', '#ff8a3d'], [16, 'De glace', '#8fe3ff'], [24, 'Arc-en-ciel', 'arc'], [30, 'En or', '#ffc61a']];
   // gestes à découvrir : [nom, touches, indice donné tant qu'il est inconnu]
   const GESTES = { pont: ['Petit pont', '▶ ▶', 'Dans les règles du jeu'], roulette: ['La roulette', '▶ ◀ ▶', 'Zidane en était le roi : il tournait…'], tonnerre: ['Le tonnerre', '◀ ▶ TIR', 'Prends de l’élan en arrière, puis frappe'], perilleux: ['Le saut périlleux', '◀ ▶ SAUT', 'Même élan, mais vers le ciel'], sombrero: ['Le sombrero', 'SAUT SAUT', 'Encore un saut, juste au-dessus de lui'] };
   const entier = (v, max = 1e6) => Number.isFinite(v) && v > 0 ? Math.min(max, Math.floor(v)) : 0;
@@ -19,7 +19,7 @@ const Album = (() => {
   function propre(q) {
     q = q && typeof q === 'object' ? q : {}; const niv = {}, vig = {}; if (q.niv && typeof q.niv === 'object') for (const [k, v] of Object.entries(q.niv)) if (v && typeof v === 'object') niv[k] = { fini: !!v.fini, propre: !!v.propre, dur: !!v.dur, sec: Array.isArray(v.sec) ? v.sec.filter(s => typeof s === 'string') : [] };
     if (q.vig && typeof q.vig === 'object') for (const v of VIGNETTES) if (entier(q.vig[v.id])) vig[v.id] = entier(q.vig[v.id]);
-    return { ouvert: entier(q.ouvert, 99), niv, vig, poch: entier(q.poch), med: entier(q.med), jour: q.jour || '', tirs: q.tirs || '', diff: [0, 1, 2].includes(q.diff) ? q.diff : 1, ballon: entier(q.ballon, BALLONS.length - 1), recit: !!q.recit, anniv: q.anniv || '', gestes: Array.isArray(q.gestes) ? Object.keys(GESTES).filter(g => q.gestes.includes(g)) : [], cadeau: entier(q.cadeau, 9999) };
+    return { ouvert: entier(q.ouvert, 99), niv, vig, poch: entier(q.poch), med: entier(q.med), jour: q.jour || '', tirs: q.tirs || '', vic: entier(q.vic, 999), diff: [0, 1, 2].includes(q.diff) ? q.diff : 1, ballon: entier(q.ballon, BALLONS.length - 1), recit: !!q.recit, anniv: q.anniv || '', gestes: Array.isArray(q.gestes) ? Object.keys(GESTES).filter(g => q.gestes.includes(g)) : [], cadeau: entier(q.cadeau, 9999) };
   }
   const possedees = p => Object.keys(p.vig).length, doubles = p => Object.values(p.vig).reduce((s, n) => s + n - 1, 0);
   const etoiles = (p, N) => { const q = p.niv[N.id]; return q ? [q.fini, q.sec.length >= N.secrets, q.propre, q.dur] : [false, false, false, false]; };
@@ -33,17 +33,22 @@ const Album = (() => {
     p.med = m % MEDAILLES; p.poch += gain; return { apres, neuves, gain, jauge };
   }
   function tirage(p, hasard, neuve) {
-    const l = VIGNETTES.filter(v => !neuve || !p.vig[v.id]), poids = v => v.brillante ? 0.3 : 1; let a = hasard() * l.reduce((s, v) => s + poids(v), 0);
-    return l.find(v => (a -= poids(v)) < 0) || l[l.length - 1];
+    const l = VIGNETTES.filter(v => !v.brillante && (!neuve || !p.vig[v.id])); return l[Math.min(l.length - 1, Math.floor(hasard() * l.length))];
   }
-  // les douze premières vignettes arrivent vite : une nouvelle garantie par pochette ; ensuite c'est la chance, ou l'échange
+  const manque = p => VIGNETTES.some(v => !v.brillante && !p.vig[v.id]);
+  // ce qu'il faut faire pour chaque brillante : [objectif, fait, à faire]
+  function exploit(p, L, id) {
+    const n = i => L.filter(N => etoiles(p, N)[i]).length, t = L.length;
+    return { 'b-charlie': [`Finis les ${t} niveaux`, n(0), t], 'b-come': ['Découvre tous les gestes secrets', p.gestes.length, Object.keys(GESTES).length], 'b-papa': ['Gagne aux tirs au but, trois jours différents', Math.min(3, p.vic), 3], 'b-maman': ['Finis chaque niveau sans retour au drapeau', n(2), t], 'b-mamie': ['Trouve tous les secrets de chaque niveau', n(1), t], 'b-or': ['Finis chaque niveau en difficile', n(3), t] }[id];
+  }
+  const meritees = (p, L) => VIGNETTES.filter(v => { if (!v.brillante || p.vig[v.id]) return false; const [, a, b] = exploit(p, L, v.id); return a >= b; });
+  // une vignette par pochette : les six premières sont toutes nouvelles ; ensuite c'est la chance, ou l'échange
   function ouvrir(p, hasard = Math.random) {
-    if (!p.poch) return null; p.poch--; const r = [];
-    for (let i = 0; i < PAR_POCHETTE; i++) { const v = tirage(p, hasard, i === 0 && possedees(p) < 12), neuve = !p.vig[v.id]; p.vig[v.id] = (p.vig[v.id] || 0) + 1; r.push({ v, neuve }); }
-    return r;
+    if (!p.poch) return null; p.poch--;
+    const v = tirage(p, hasard, manque(p) && possedees(p) < 6), neuve = !p.vig[v.id]; p.vig[v.id] = (p.vig[v.id] || 0) + 1; return [{ v, neuve }];
   }
   function echanger(p, hasard = Math.random) {
-    if (doubles(p) < ECHANGE || possedees(p) >= VIGNETTES.length) return null;
+    if (doubles(p) < ECHANGE || !manque(p)) return null;
     for (let i = 0; i < ECHANGE; i++) { const k = Object.keys(p.vig).sort((a, b) => p.vig[b] - p.vig[a])[0]; p.vig[k]--; }
     const v = tirage(p, hasard, true); p.vig[v.id] = 1; return [{ v, neuve: true }];
   }
@@ -54,7 +59,7 @@ const Album = (() => {
     const j = d.getDate(), m = d.getMonth(), an = m === 0 ? d.getFullYear() - 1 : d.getFullYear(); if (!((m === 11 && j >= 29) || (m === 0 && j <= 5))) return 0;
     if (m === 11 && j === 29 ? p.anniv === jour(d) : p.cadeau === an) return 0; return an;
   }
-  return { GESTES, NOMS_DIFF, VIGNETTES, BALLONS, MEDAILLES, ECHANGE, propre, possedees, doubles, etoiles, total, finNiveau, ouvrir, echanger, cadeauDuJour, anniversaire, jour };
+  return { GESTES, NOMS_DIFF, VIGNETTES, BALLONS, MEDAILLES, ECHANGE, propre, possedees, doubles, etoiles, total, finNiveau, ouvrir, echanger, manque, exploit, meritees, cadeauDuJour, anniversaire, jour };
 })();
 if (typeof module !== 'undefined') module.exports = Album;
 
@@ -92,7 +97,10 @@ function peau() { const c = Album.BALLONS[progres.ballon][2]; return c === 'arc'
 
 // parties d'avant l'album : les niveaux déjà atteints restent ouverts
 function reprendreAcquis() { const v = [suite ? suite.n : 0, ...scores.filter(q => (q.joueur || q.heros) === joueur).map(q => Math.min(NIVEAUX.length - 1, NIVEAUX.findIndex(N => N.id === q.niveau) + 1))]; progres.ouvert = Math.min(NIVEAUX.length - 1, Math.max(progres.ouvert, ...v)); }
-function montrerAlbum() { const b = document.getElementById('ouvrir-album'); if (!b) return; b.firstChild.data = `Album ${Album.possedees(progres)}/${Album.VIGNETTES.length}`; b.lastChild.textContent = progres.poch ? `${s(progres.poch, 'pochette')} à ouvrir !` : 'vignettes et ballons'; b.classList.toggle('cadeau', progres.poch > 0); }
+const aOuvrir = () => progres.poch + Album.meritees(progres, NIVEAUX).length;
+// les brillantes gagnées passent avant les pochettes
+function decouvrir(puis) { const v = Album.meritees(progres, NIVEAUX)[0]; if (v) { progres.vig[v.id] = 1; dechirer(puis, [{ v, neuve: true }]); } else dechirer(puis); }
+function montrerAlbum() { const b = document.getElementById('ouvrir-album'); if (!b) return; b.firstChild.data = `Album ${Album.possedees(progres)}/${Album.VIGNETTES.length}`; b.lastChild.textContent = Album.meritees(progres, NIVEAUX).length ? 'Une brillante t’attend !' : progres.poch ? `${s(progres.poch, 'pochette')} à ouvrir !` : 'vignettes et ballons'; b.classList.toggle('cadeau', aOuvrir() > 0); }
 
 function choisirNiveau(n) {
   heros = heros === 'charlie' ? 'charlie' : 'come'; partie = Date.now(); bilan = { secrets: 0, buts: 0 }; const f = () => lancer(n, { diff: progres.diff });
@@ -124,9 +132,9 @@ function ecranGain(now) {
   const L = ['Niveau fini', `Secrets ${Math.min(gain.N.secrets, q.sec.length)}/${gain.N.secrets}`, 'Sans retour au drapeau', 'En difficile'], pas = Math.min(270, (W - 80) / 4);
   L.forEach((t, i) => { const x = W / 2 + (i - 1.5) * pas, vu = ecranT > 0.35 + i * 0.3, plein = gain.apres[i] && vu, k = plein && gain.neuves[i] ? 1 + Math.max(0, 0.6 - (ecranT - 0.35 - i * 0.3)) : 1; etoile(x, 214, 72 * k, ENCRE); etoile(x, 214, 58 * k, plein ? i === 3 ? '#ff7a4d' : JAUNE : 'rgba(255,255,255,.22)'); let c = 24; ctx.font = `900 ${c}px system-ui`; c = Math.min(c, c * (pas - 20) / ctx.measureText(t).width); texte(t, x, 322, c); if (plein && gain.neuves[i]) texte('NOUVELLE !', x, 354, 22, JAUNE); });
   const l = 520, x = W / 2 - l / 2, f = progres.med / Album.MEDAILLES; plaque(x, 392, l, 34, '#12263f', '#fff', 17); ctx.fillStyle = JAUNE; ctx.beginPath(); ctx.roundRect(x + 5, 397, Math.max(24, (l - 10) * f), 24, 12); ctx.fill(); texte(`Encore ${s(Album.MEDAILLES - progres.med, 'médaille')} pour une pochette`, W / 2, 460, 24);
-  texte(gain.gain ? `+ ${s(gain.gain, 'pochette')} de vignettes !` : 'Rejoue-le pour décrocher les étoiles qui manquent.', W / 2, 516, gain.gain ? 38 : 26, gain.gain ? JAUNE : IVOIRE);
+  const br = Album.meritees(progres, NIVEAUX).length > 0; texte(br ? 'VIGNETTE BRILLANTE GAGNÉE !' : gain.gain ? `+ ${s(gain.gain, 'pochette')} de vignettes !` : 'Rejoue-le pour décrocher les étoiles qui manquent.', W / 2, 516, br || gain.gain ? 38 : 26, br || gain.gain ? JAUNE : IVOIRE);
   const suite2 = () => { const g = gain; g.suivant(); };
-  if (progres.poch) { bouton(W / 2 - 340, 560, 390, 82, `Ouvrir (${progres.poch})`, () => dechirer(() => aller('gain')), { coul: ROUGE, s: 32 }); bouton(W / 2 + 70, 560, 270, 82, 'Continuer ▶', suite2, { s: 28, defaut: true }); } else bouton(W / 2 - 160, 560, 320, 82, 'Continuer ▶', suite2, { ...OR, s: 30, defaut: true });
+  if (aOuvrir()) { bouton(W / 2 - 340, 560, 390, 82, `Ouvrir (${aOuvrir()})`, () => decouvrir(() => aller('gain')), { coul: ROUGE, s: 32 }); bouton(W / 2 + 70, 560, 270, 82, 'Continuer ▶', suite2, { s: 28, defaut: true }); } else bouton(W / 2 - 160, 560, 320, 82, 'Continuer ▶', suite2, { ...OR, s: 30, defaut: true });
 }
 
 function dechirer(puis, cartes = null) { const avant = Album.possedees(progres), r = cartes || Album.ouvrir(progres); if (!r) return; garderProgres(); const cap = Album.BALLONS.findIndex(([n]) => n > avant - (cartes ? 1 : 0) && n <= Album.possedees(progres)); pochette = { r, puis, cap, vues: 0 }; aller('pochette'); SONS.caisse(); }
@@ -141,22 +149,26 @@ function carte(v, x, y, w, h, n) {
 }
 function ecranPochette(now) {
   zones = []; fond('stade', 540); voile(0.66); const q = pochette, w = 250, h = 350, fini = q.vues >= q.r.length;
-  texte(fini ? q.cap > 0 ? `BALLON GAGNÉ : ${Album.BALLONS[q.cap][1].toUpperCase()} !` : 'Dans l’album !' : 'Touche une carte pour la retourner', W / 2, 84, fini ? 46 : 38, JAUNE);
+  texte(fini ? q.cap > 0 ? `BALLON GAGNÉ : ${Album.BALLONS[q.cap][1].toUpperCase()} !` : 'Dans l’album !' : 'Touche la carte pour la retourner', W / 2, 84, fini ? 46 : 38, JAUNE);
   q.r.forEach((r, i) => { const x = W / 2 + (i - (q.r.length - 1) / 2) * 310 - w / 2, y = 128 + Math.sin(now / 400 + i) * 5; if (r.vue === undefined) { plaque(x, y, w, h, ROUGE, JAUNE, 24); ballon(x + w / 2, y + h / 2, 66, now / 1500, '#fff'); texte('CÔME', x + w / 2, y + 62, 40, JAUNE); zoneTactile(x, y, w, h, () => { r.vue = ecranT; q.vues++; (r.v.brillante ? SONS.mat : r.neuve ? SONS.secret : SONS.ballon)(); if (r.v.brillante) reaction('clameur', 0.6); }, true); return; }
     const k = Math.min(1, (ecranT - r.vue) / 0.25); ctx.save(); ctx.translate(x + w / 2, 0); ctx.scale(Math.max(0.05, k), 1); carte(r.v, -w / 2, y, w, h, 0); ctx.restore(); if (k === 1) { texte(r.v.brillante && r.neuve ? 'BRILLANTE !' : r.neuve ? 'NOUVELLE !' : 'En double', x + w / 2, y + h + 44, 32, r.neuve ? JAUNE : IVOIRE); texte(r.v.mot, x + w / 2, y + h + 76, 20); } });
-  if (!fini) return; if (progres.poch) bouton(W / 2 - 330, 604, 330, 76, `Encore une (${progres.poch})`, () => dechirer(q.puis), { coul: ROUGE, s: 28 }); bouton(progres.poch ? W / 2 + 20 : W / 2 - 140, 604, 280, 76, 'Continuer ▶', q.puis, { ...OR, s: 28, defaut: true });
+  if (!fini) return; if (aOuvrir()) bouton(W / 2 - 330, 604, 330, 76, `Encore une (${aOuvrir()})`, () => decouvrir(q.puis), { coul: ROUGE, s: 28 }); bouton(aOuvrir() ? W / 2 + 20 : W / 2 - 140, 604, 280, 76, 'Continuer ▶', q.puis, { ...OR, s: 28, defaut: true });
 }
 function ecranAlbum(now) {
   zones = []; fond('stade', 540); voile(0.66); retourMenu(); const n = Album.possedees(progres), L = Album.VIGNETTES, d = Album.doubles(progres); texte(`Mon album · ${n}/${L.length}`, W / 2, 66, 44, JAUNE);
   const w = Math.min(102, (W - SL - SR - 60) / 10 - 10), h = w * 1.36, X = W / 2 - (w + 10) * 5 + 5;
-  L.forEach((v, i) => { const x = X + (i % 10) * (w + 10), y = 100 + Math.floor(i / 10) * (h + 12); if (progres.vig[v.id]) { carte(v, x, y, w, h, progres.vig[v.id]); zoneTactile(x, y, w, h, () => { zoom = v; SONS.toc(); }); } else { ctx.setLineDash([8, 7]); ctx.lineWidth = 3; ctx.strokeStyle = v.brillante ? JAUNE : 'rgba(255,255,255,.55)'; ctx.fillStyle = 'rgba(18,38,63,.6)'; ctx.beginPath(); ctx.roundRect(x, y, w, h, 10); ctx.fill(); ctx.stroke(); ctx.setLineDash([]); texte(v.brillante ? '★' : '?', x + w / 2, y + h / 2 + 12, 34, v.brillante ? JAUNE : 'rgba(255,255,255,.6)'); } });
+  L.forEach((v, i) => { const x = X + (i % 10) * (w + 10), y = 100 + Math.floor(i / 10) * (h + 12); if (progres.vig[v.id]) { carte(v, x, y, w, h, progres.vig[v.id]); zoneTactile(x, y, w, h, () => { zoom = v; SONS.toc(); }); } else { ctx.setLineDash([8, 7]); ctx.lineWidth = 3; ctx.strokeStyle = v.brillante ? JAUNE : 'rgba(255,255,255,.55)'; ctx.fillStyle = 'rgba(18,38,63,.6)'; ctx.beginPath(); ctx.roundRect(x, y, w, h, 10); ctx.fill(); ctx.stroke(); ctx.setLineDash([]); texte(v.brillante ? '★' : '?', x + w / 2, y + h / 2 + 12, 34, v.brillante ? JAUNE : 'rgba(255,255,255,.6)'); if (v.brillante) { const [, a, b] = Album.exploit(progres, NIVEAUX, v.id); texte(`${a}/${b}`, x + w / 2, y + h - 14, 22, JAUNE); zoneTactile(x, y, w, h, () => { zoom = v; SONS.toc(); }); } } });
   const y = 100 + 3 * (h + 12) + 14, proch = Album.BALLONS.find(([m]) => m > n); texte('Ton ballon', X, y + 26, 24, IVOIRE, 'left');
   Album.BALLONS.forEach(([m, nom, c], i) => { const x = X + 34 + i * 92, ok = n >= m; if (progres.ballon === i) { ctx.fillStyle = 'rgba(255,198,26,.9)'; ctx.beginPath(); ctx.arc(x, y + 72, 38, 0, 7); ctx.fill(); } ballon(x, y + 72, 27, now / 1500, ok ? c === 'arc' ? `hsl(${now / 8 % 360} 95% 66%)` : c : '#56627a'); if (ok) zoneTactile(x - 44, y + 28, 88, 90, () => { progres.ballon = i; garderProgres(); SONS.ballon(); }); else texte(m, x, y + 81, 24); });
   texte(proch ? `Encore ${s(proch[0] - n, 'vignette')} : ballon ${proch[1].toLowerCase()}` : 'Album complet, champion !', X, y + 142, 22, IVOIRE, 'left');
   const lb = Math.min(480, (w + 10) * 10 - 470), bx = X + (w + 10) * 10 - 10 - lb; bouton(W - SR - 24 - 230, 24, 230, 58, `Gestes ${progres.gestes.length}/${Object.keys(Album.GESTES).length}`, () => { SONS.toc(); aller('gestes'); }, { s: 24 });
-  if (progres.poch) bouton(bx, y + 2, lb, 62, `Ouvrir une pochette (${progres.poch})`, () => dechirer(() => aller('album')), { coul: ROUGE, s: 26, defaut: true }); else texte('Une pochette offerte chaque jour', bx + lb, y + 58, 26, IVOIRE, 'right');
-  if (n < L.length) { if (d >= Album.ECHANGE) bouton(bx, y + 72, lb, 50, `Échanger ${Album.ECHANGE} doubles : 1 nouvelle`, () => { const r = Album.echanger(progres); if (r) dechirer(() => aller('album'), r); }, { ...OR, s: 22 }); else texte(`Doubles : ${d}/${Album.ECHANGE} pour un échange`, bx + lb, y + 132, 22, IVOIRE, 'right'); }
-  if (zoom) { voile(0.7); carte(zoom, W / 2 - 160, 90, 320, 440, 0); texte(zoom.mot, W / 2, 590, 34, JAUNE); zones = []; zoneTactile(0, 0, W, H, () => { zoom = null; }, true); }
+  const br = Album.meritees(progres, NIVEAUX).length; if (aOuvrir()) bouton(bx, y + 2, lb, 62, br ? 'Découvrir ta brillante !' : `Ouvrir une pochette (${progres.poch})`, () => decouvrir(() => aller('album')), { coul: ROUGE, s: 26, defaut: true }); else texte('Une pochette offerte chaque jour', bx + lb, y + 58, 26, IVOIRE, 'right');
+  if (!Album.manque(progres)) { if (n < L.length) texte('Touche une ★ pour savoir comment la gagner', bx + lb, y + 132, 22, IVOIRE, 'right'); } else { if (d >= Album.ECHANGE) bouton(bx, y + 72, lb, 50, `Échanger ${Album.ECHANGE} doubles : 1 nouvelle`, () => { const r = Album.echanger(progres); if (r) dechirer(() => aller('album'), r); }, { ...OR, s: 22 }); else texte(`Doubles : ${d}/${Album.ECHANGE} pour un échange`, bx + lb, y + 132, 22, IVOIRE, 'right'); }
+  if (zoom) {
+    voile(0.7); if (progres.vig[zoom.id]) { carte(zoom, W / 2 - 160, 90, 320, 440, 0); texte(zoom.mot, W / 2, 590, 34, JAUNE); }
+    else { const [but, a, b] = Album.exploit(progres, NIVEAUX, zoom.id); plaque(W / 2 - 160, 90, 320, 440, '#12263f', JAUNE, 28); etoile(W / 2, 270, 100, JAUNE); texte(`${a}/${b}`, W / 2, 460, 56, JAUNE); texte(but, W / 2, 590, 34, JAUNE); texte('Cette brillante n’est dans aucune pochette : elle se mérite.', W / 2, 636, 24, IVOIRE); }
+     zones = []; zoneTactile(0, 0, W, H, () => { zoom = null; }, true);
+  }
 }
 
 // ---------- 29 décembre ----------
@@ -199,4 +211,4 @@ function auMenu(couche) {
   if (!couche) { const t = '🎂 Une surprise t’attend : tourne ton appareil !', a = $('tourne-aide'); if (Album.anniversaire(progres, new Date()) && a.textContent !== t) a.textContent = t; return; }
   const essai = !annivVu && new URLSearchParams(location.search).has('anniversaire'), an = Album.anniversaire(progres, new Date()); if (essai || an) { annivVu = true; ouvrirAnniversaire(essai ? 0 : an); }
 }
-function victoireTirs() { const j = Album.jour(new Date()); if (progres.tirs === j) return false; progres.tirs = j; progres.poch++; garderProgres(); return true; }
+function victoireTirs() { const j = Album.jour(new Date()); if (progres.tirs === j) return false; progres.tirs = j; progres.vic++; progres.poch++; garderProgres(); return true; }
